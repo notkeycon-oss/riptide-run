@@ -159,7 +159,7 @@
       const S = G.save.data;
       const bests = {};
       for (const k in S.bests) bests[k] = { t: Math.round(S.bests[k].t * 1000) / 1000, m: S.bests[k].medal || 0 };
-      return { n: S.name, earned: S.earned | 0, spent: S.spent | 0, ups: S.ups, owned: S.owned, bests, km: Math.round(S.stats.km * 10) / 10, st: S.stats.stages | 0, at: Date.now() };
+      return { n: S.name, earned: S.earned | 0, spent: S.spent | 0, ups: S.ups, owned: S.owned, bests, km: Math.round(S.stats.km * 10) / 10, st: S.stats.stages | 0, xp: S.xp | 0, at: Date.now() };
     },
     merge(p) {
       if (!p || typeof p !== 'object') return;
@@ -179,6 +179,7 @@
       }
       S.stats.km = Math.max(S.stats.km, +p.km || 0);
       S.stats.stages = Math.max(S.stats.stages, +p.st || 0);
+      S.xp = Math.max(S.xp | 0, +p.xp || 0);
       G.save.write();
     },
     async pullProfile() {
@@ -272,7 +273,9 @@
           S.bests = {};
           S.medalPaid = {};
           S.endless = {};
-          S.stats = { km: 0, stages: 0, stars: 0, resets: 0, jumps: 0 };
+          S.stats = { km: 0, stages: 0, stars: 0, resets: 0, jumps: 0, style: 0, launches: 0 };
+          S.xp = 0;
+          S.ch = null;
           if (!G.carById(S.car) || !['sprite', 'vortex'].includes(S.car)) S.car = 'vortex';
           changed = 'reset';
           G.save.write();

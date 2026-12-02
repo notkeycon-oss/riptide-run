@@ -364,8 +364,8 @@
       // mirrors
       for (const sx of [-1, 1]) box(0.16, 0.1, 0.12, accentMat, sx * (W / 2 + 0.06), ws[0][1] + 0.05, -(ws[0][0] - 0.1));
       // spoiler / wing
-      if (S.id === 'vortex' || S.id === 'havoc' || S.id === 'sprite') {
-        const big = S.id === 'havoc';
+      if (S.wing) {
+        const big = S.wing >= 2;
         const wy = S.body === 'hatch' ? 1.42 : 1.2;
         const wz = S.body === 'hatch' ? -(x0 + 0.25) : -(x0 + 0.18);
         const wing = new THREE.Group();
@@ -464,7 +464,7 @@
         ring.position.z -= 0.012;
         this.body.add(ring);
       }
-      if (S.id === 'vortex' || S.id === 'havoc' || S.id === 'sprite') {
+      if (S.scoop) {
         const hz = -(x1 - 0.55), hyy = (S.body === 'wedge' ? 0.66 : 0.82) + 0.02;
         box(0.42, 0.06, 0.3, accentMat, 0, hyy + 0.01, hz);
         box(0.34, 0.035, 0.05, dark, 0, hyy + 0.025, hz - 0.15);
@@ -506,7 +506,7 @@
       const tyreMat = mk(new THREE.MeshLambertMaterial({ color: 0x1b1b1d, side: THREE.DoubleSide }));
       const rimMat = mk(new THREE.MeshPhongMaterial({ color: new THREE.Color(lv.rim || '#e8e8e8'), shininess: 70, side: THREE.DoubleSide }));
       const discMat = mk(new THREE.MeshPhongMaterial({ color: 0x8a8d92, shininess: 80 }));
-      const calMat = mk(new THREE.MeshPhongMaterial({ color: S.id === 'havoc' ? 0xffc21a : 0xd8261c, shininess: 60 }));
+      const calMat = mk(new THREE.MeshPhongMaterial({ color: new THREE.Color(S.caliper || '#d8261c'), shininess: 60 }));
       const tread = new THREE.CylinderGeometry(r, r, 0.24, 20, 1, true);
       tread.rotateZ(Math.PI / 2);
       const wall = new THREE.RingGeometry(r * 0.66, r, 20, 1);

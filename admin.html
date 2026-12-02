@@ -744,7 +744,9 @@ setInterval(() => { if (!$('panel').classList.contains('hidden') && $('tabs').qu
 try { const s = JSON.parse(sessionStorage.getItem('rr_admin') || 'null'); if (s && s.rt) { Object.assign(A, s); token().then(start).catch(() => {}); } } catch (e) {}
 
 // ================= GO FAST RALLY (data under gfr/) =================
-const GFR_CARS = { sprite: 'Sprite R2', vortex: 'Vortex R5', mistral: 'Mistral 77', atlas: 'Atlas Raid', havoc: 'Havoc B' };
+const GFR_CARS = { sprite: 'Sprite R2', vortex: 'Vortex R5', mistral: 'Mistral 77', atlas: 'Atlas Raid', tempest: 'Tempest Evo', havoc: 'Havoc B', scorpion: 'Scorpion 037' };
+// driver level from XP (same rule as the game: level L needs 500 + 250*(L-1) XP)
+function gLevel(xp) { xp = Math.max(0, +xp || 0); let L = 1; while (xp >= 500 + 250 * (L - 1) && L < 999) { xp -= 500 + 250 * (L - 1); L++; } return L; }
 const GFR_STAGES = [['forest_1201_2_flowing', 'Lakeside Sprint'], ['forest_7731_4_technical', 'Kallio Jumps'], ['canyon_4410_3_flowing', 'Red Mesa Run'], ['canyon_9182_4_brutal', "Devil's Staircase"], ['alpine_3307_3_technical', 'Frostbite Pass'], ['alpine_6644_4_technical', 'Midnight Glacier'], ['coast_2025_3_technical', 'Corniche Coast'], ['coast_8128_5_brutal', 'Cliffhanger Col'], ['forest_5150_6_brutal', 'Fogbound Forest']];
 const gStageName = k => { const f = GFR_STAGES.find(x => x[0] === k); if (f) return f[1]; const m = /^([a-z]+)_(\d+)_(\d+)_([a-z]+)$/.exec(k); return m ? `${m[1][0].toUpperCase() + m[1].slice(1)} #${m[2]} · ${m[3]} km · ${m[4]}` : k; };
 let GP = {}, GADM = {}, GKEYS = [], gsel = null;
@@ -782,7 +784,7 @@ function gCard() {
   $('gCard').classList.remove('hidden');
   $('gCard').innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">🏁 ${esc(p.n || pname(gsel))}</h2><span class="uid">${esc(gsel)}</span></div>
     ${banOn(BANS[gsel]) ? '<div class="warnbar">⛔ Banned (from the Players tab) — they can\'t post rally times either.</div>' : ''}
-    <p class="msg">Credits <b>${gCredits(gsel).toLocaleString()} CR</b> (earned ${(p.earned || 0).toLocaleString()}, spent ${(p.spent || 0).toLocaleString()}, given ${(+a.cr || 0).toLocaleString()}) · Cars: ${esc(cars)}<br>Upgrades: ${esc(ups)} · ${p.st || 0} stages · ${(+p.km || 0).toFixed(1)} km</p>
+    <p class="msg">Credits <b>${gCredits(gsel).toLocaleString()} CR</b> (earned ${(p.earned || 0).toLocaleString()}, spent ${(p.spent || 0).toLocaleString()}, given ${(+a.cr || 0).toLocaleString()}) · Cars: ${esc(cars)}<br>Upgrades: ${esc(ups)} · ${p.st || 0} stages · ${(+p.km || 0).toFixed(1)} km · Level ${gLevel(p.xp)} (${(+p.xp || 0).toLocaleString()} XP)</p>
     <details><summary class="msg">Best times</summary><p class="msg">${bests}</p></details>
     <div class="grid">
       <div class="box"><b>💰 GIVE CREDITS</b><div class="row"><input type="number" id="gCr" placeholder="amount" style="width:110px"><button data-g="cr">GIVE</button></div><div class="row" style="margin-top:6px">${[1000, 5000, 25000].map(v => `<button data-g="cr" data-v="${v}">+${v.toLocaleString()}</button>`).join('')}</div></div>

@@ -9,6 +9,14 @@
     high: { name: 'high', view: 1000, hi: 190, mid: 430, treeDist: 520, treeDensity: 1, shadows: true, shadowSize: 2048, treeShadows: true, particles: 3000, skids: 2400, fxMul: 1, pixel: 1.5, aa: true },
   };
 
+  const PHOTO_FILTERS = [
+    { n: 'NATURAL', css: 'none' },
+    { n: 'VIVID', css: 'saturate(1.45) contrast(1.08)' },
+    { n: 'MONO', css: 'grayscale(1) contrast(1.18)' },
+    { n: 'RETRO', css: 'sepia(0.45) saturate(1.25) contrast(1.05) brightness(1.03)' },
+    { n: 'COLD', css: 'hue-rotate(-14deg) saturate(1.12) brightness(1.03)' },
+  ];
+
   const App = {
     session: null,
     state: 'boot',
@@ -63,6 +71,7 @@
       }).then(() => this.checkAdmin()).catch(() => {});
       setInterval(() => this.checkAdmin(), 60000);
       setInterval(() => G.NET.presence(this.state === 'race' ? 'racing' : 'menu'), 5000);
+      this.photoInit();
       window.addEventListener('pagehide', () => G.NET.goOffline());
     },
 
@@ -179,7 +188,8 @@
       s.model.update(s.ph);
     },
 
-    async startStage(cfg) {
+    // quick: straight to the countdown (restarts), otherwise play the stage intro first
+    async startStage(cfg, quick) {
       G.audio.init();
       G.audio.setSettings(G.save.data.settings);
       G.audio.musicStop();
@@ -196,13 +206,14 @@
       this.hud.fps(G.save.data.settings.fps, '');
       this.rig.mode = G.save.data.settings.camera || 0;
       G.input.clear();
-      s.start();
+      if (quick || G.save.data.settings.intro === false) s.start();
+      else s.intro();
     },
 
     restart() {
       if (!this.lastCfg) return;
       if (this.lastCfg.mode === 'event') return;
-      this.startStage(this.lastCfg);
+      this.startStage(this.lastCfg, true);
     },
 
     // after: optional callback that opens a panel once the menu scene is ready
@@ -240,6 +251,153 @@
       else this.pause();
     },
 
+    // ---------- photo mode (from the pause menu) ----------
+    photoInit() {
+      const $ = (id) => document.getElementById(id);
+      const canvas = this.renderer.domElement;
+      const pts = new Map();
+      let pinch = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!this.photo) return;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 2) {
+          const [a, b] = [...pts.values()];
+          pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!this.photo || !pts.has(e.pointerId)) return;
+        const P = this.photo, prev = pts.get(e.pointerId);
+        if (pts.size === 1) {
+          P.yaw -= (e.clientX - prev.x) * 0.006;
+          P.pitch = G.clamp(P.pitch + (e.clientY - prev.y) * 0.005, -0.25, 1.45);
+        }
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 2) {
+          const [a, b] = [...pts.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (pinch > 0) P.dist = G.clamp(P.dist * (pinch / Math.max(1, d)), 2.2, 40);
+          pinch = d;
+        }
+      });
+      const up = (e) => {
+        pts.delete(e.pointerId);
+        if (pts.size < 2) pinch = 0;
+      };
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+      canvas.addEventListener('wheel', (e) => {
+        if (!this.photo) return;
+        e.preventDefault();
+        this.photo.dist = G.clamp(this.photo.dist * Math.exp(e.deltaY * 0.0012), 2.2, 40);
+      }, { passive: false });
+      $('phShot').onclick = () => this.photoSave();
+      $('phExit').onclick = () => this.photoEnd();
+      $('phFilter').onclick = () => {
+        const P = this.photo;
+        if (!P) return;
+        P.filter = (P.filter + 1) % PHOTO_FILTERS.length;
+        this.photoFilter();
+      };
+      $('phFov').oninput = () => {
+        if (this.photo) this.photo.fov = +$('phFov').value;
+      };
+    },
+    photoStart() {
+      const s = this.session;
+      if (!s || this.photo) return;
+      const cam = this.camera;
+      const c = s.ph.pos;
+      const target = new THREE.Vector3(c.x, c.y + 0.5, c.z);
+      const off = cam.position.clone().sub(target);
+      const len = Math.max(0.1, off.length());
+      this.photo = {
+        target,
+        yaw: Math.atan2(off.x, off.z),
+        pitch: G.clamp(Math.asin(G.clamp(off.y / len, -1, 1)), -0.25, 1.45),
+        dist: G.clamp(len, 3.5, 40),
+        fov: G.clamp(Math.round(cam.fov), 20, 90),
+        filter: 0,
+      };
+      UI.hideAll();
+      this.hud.show(false);
+      document.getElementById('phFov').value = this.photo.fov;
+      document.getElementById('photoBar').classList.remove('hidden');
+      this.photoFilter();
+    },
+    photoFilter() {
+      const f = PHOTO_FILTERS[this.photo ? this.photo.filter : 0];
+      this.renderer.domElement.style.filter = f.css === 'none' ? '' : f.css;
+      document.getElementById('phFilter').textContent = 'FILTER: ' + f.n;
+    },
+    photoUpdate(dt) {
+      const P = this.photo, cam = this.camera, K = G.input.keys;
+      P.yaw += ((K.left ? 1 : 0) - (K.right ? 1 : 0)) * dt * 1.4;
+      P.pitch = G.clamp(P.pitch + ((K.up ? 1 : 0) - (K.down ? 1 : 0)) * dt * 0.9, -0.25, 1.45);
+      const cp = Math.cos(P.pitch);
+      const x = P.target.x + Math.sin(P.yaw) * cp * P.dist, z = P.target.z + Math.cos(P.yaw) * cp * P.dist;
+      let y = P.target.y + Math.sin(P.pitch) * P.dist;
+      const w = this.session && this.session.world;
+      if (w) y = Math.max(y, w.heightAt(x, z) + 0.35);
+      cam.position.set(x, y, z);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(P.target);
+      this.rig.viewShift(0);
+      if (Math.abs(cam.fov - P.fov) > 0.01) {
+        cam.fov = P.fov;
+        cam.updateProjectionMatrix();
+      }
+    },
+    photoSave() {
+      if (!this.photo) return;
+      this.photoUpdate(0);
+      this.renderer.render(this.scene, this.camera);
+      const src = this.renderer.domElement;
+      const c2 = document.createElement('canvas');
+      c2.width = src.width;
+      c2.height = src.height;
+      const x = c2.getContext('2d');
+      const f = PHOTO_FILTERS[this.photo.filter];
+      if (f.css !== 'none' && 'filter' in x) x.filter = f.css;
+      x.drawImage(src, 0, 0);
+      x.filter = 'none';
+      // small watermark
+      const fs = Math.max(14, Math.round(c2.height * 0.028));
+      x.font = `italic 800 ${fs}px 'Barlow Condensed', sans-serif`;
+      x.textAlign = 'right';
+      x.fillStyle = 'rgba(255,255,255,0.85)';
+      x.shadowColor = 'rgba(0,0,0,0.6)';
+      x.shadowBlur = fs * 0.3;
+      x.fillText('GO FAST RALLY', c2.width - fs, c2.height - fs * 0.9);
+      const a = document.createElement('a');
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      a.download = `go-fast-rally-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+      try {
+        a.href = c2.toDataURL('image/png');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (e) {
+        /* blocked by the host page */
+      }
+      G.audio.shutter();
+      const fl = document.getElementById('photoFlash');
+      fl.classList.remove('on');
+      void fl.offsetWidth;
+      fl.classList.add('on');
+    },
+    photoEnd() {
+      if (!this.photo) return;
+      this.photo = null;
+      this.renderer.domElement.style.filter = '';
+      document.getElementById('photoBar').classList.add('hidden');
+      this.rig.reset();
+      this.hud.show(!this.session || this.session.state !== 'intro');
+      UI.backTo = 'pause';
+      UI.show('pause');
+    },
+
     onStageDone(r) {
       UI.showResults(r);
     },
@@ -271,7 +429,11 @@
         G.save.data.settings.fps = !G.save.data.settings.fps;
         this.hud.fps(G.save.data.settings.fps, '');
       }
-      if (this.state === 'race' && this.session) {
+      if (this.photo) {
+        this.photoUpdate(dt);
+        if (inp.take('pause')) this.photoEnd();
+        inp.clear();
+      } else if (this.state === 'race' && this.session) {
         if (inp.take('pause')) {
           if (this.session.state === 'replay') this.exitReplay();
           else if (UI.current === 'results') { /* ignore */ }
