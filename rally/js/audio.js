@@ -102,7 +102,7 @@
       this.stopEngine();
       const ctx = this.ctx;
       const e = (this.eng = {});
-      e.cyl = spec.id === 'atlas' ? 6 : spec.id === 'havoc' ? 5 : 4;
+      e.cyl = spec.cyl || 4;
       e.spec = spec;
       e.oA = ctx.createOscillator(); e.oA.type = 'sawtooth';
       e.oB = ctx.createOscillator(); e.oB.type = 'square';
@@ -187,8 +187,29 @@
       s.rainN = this.noise(true);
       s.rainF = ctx.createBiquadFilter(); s.rainF.type = 'highpass'; s.rainF.frequency.value = 3000;
       s.rainN.connect(s.rainF); s.rainF.connect(s.rainG); s.rainG.connect(this.sfxBus);
+      // crowd: a wash of voices plus a wavering cheer on top
+      s.cN = this.noise(true);
+      s.cF = ctx.createBiquadFilter(); s.cF.type = 'bandpass'; s.cF.frequency.value = 900; s.cF.Q.value = 0.8;
+      s.cF2 = ctx.createBiquadFilter(); s.cF2.type = 'bandpass'; s.cF2.frequency.value = 2300; s.cF2.Q.value = 3;
+      s.cW = ctx.createGain(); s.cW.gain.value = 0.5;
+      s.cL = ctx.createOscillator(); s.cL.type = 'sine'; s.cL.frequency.value = 3.1;
+      s.cLG = ctx.createGain(); s.cLG.gain.value = 0.35;
+      s.cL.connect(s.cLG); s.cLG.connect(s.cW.gain);
+      s.cG = ctx.createGain(); s.cG.gain.value = 0;
+      s.cN.connect(s.cF); s.cF.connect(s.cG);
+      s.cN.connect(s.cF2); s.cF2.connect(s.cW); s.cW.connect(s.cG);
+      s.cG.connect(this.sfxBus);
+      // helicopter: low rumble chopped by the rotor
+      s.hN = ctx.createBufferSource(); s.hN.buffer = this.brownBuf; s.hN.loop = true;
+      s.hF = ctx.createBiquadFilter(); s.hF.type = 'lowpass'; s.hF.frequency.value = 420;
+      s.hAM = ctx.createGain(); s.hAM.gain.value = 0.5;
+      s.hL = ctx.createOscillator(); s.hL.type = 'square'; s.hL.frequency.value = 5.6;
+      s.hLG = ctx.createGain(); s.hLG.gain.value = 0.5;
+      s.hL.connect(s.hLG); s.hLG.connect(s.hAM.gain);
+      s.hG = ctx.createGain(); s.hG.gain.value = 0;
+      s.hN.connect(s.hF); s.hF.connect(s.hAM); s.hAM.connect(s.hG); s.hG.connect(this.sfxBus);
       const t = ctx.currentTime;
-      for (const n of [s.gn, s.rn, s.sn, s.wn, s.rainN]) n.start(t);
+      for (const n of [s.gn, s.rn, s.sn, s.wn, s.rainN, s.cN, s.hN, s.cL, s.hL]) n.start(t);
     }
 
     // called every frame while driving
@@ -242,6 +263,10 @@
       } else if (s) {
         for (const gn of [s.gG, s.rG, s.sG, s.wG]) gn.gain.setTargetAtTime(0, t, 0.1);
         s.rainG.gain.setTargetAtTime(0, t, 0.3);
+      }
+      if (s) {
+        s.cG.gain.setTargetAtTime(env && env.crowd ? env.crowd * 0.16 : 0, t, 0.25);
+        s.hG.gain.setTargetAtTime(env && env.heli ? env.heli * 0.5 : 0, t, 0.3);
       }
     }
 
@@ -309,6 +334,30 @@
     puncture() {
       if (!this.ready) return;
       this._burst(0.8, 'highpass', 2200, 0.5, 0.18);
+    }
+    // style combo: a tick that climbs with the multiplier
+    styleTick(mult) {
+      if (!this.ready) return;
+      this._tone(520 * Math.pow(1.19, (mult || 1) - 1), 0.12, 'triangle', 0.09);
+    }
+    styleBank(mult) {
+      if (!this.ready) return;
+      const base = 660 * Math.pow(1.12, (mult || 1) - 1);
+      this._tone(base, 0.16, 'triangle', 0.1);
+      setTimeout(() => this._tone(base * 1.5, 0.26, 'triangle', 0.1), 80);
+    }
+    styleLost() {
+      if (!this.ready) return;
+      this._tone(220, 0.35, 'sawtooth', 0.05, 110);
+    }
+    levelUp() {
+      if (!this.ready) return;
+      [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this._tone(f, 0.32, 'triangle', 0.13), i * 110));
+    }
+    shutter() {
+      if (!this.ready) return;
+      this._burst(0.05, 'highpass', 3000, 0.7, 0.35);
+      setTimeout(() => this._burst(0.07, 'highpass', 2200, 0.7, 0.25), 70);
     }
     beep(hi) {
       if (!this.ready) return;

@@ -169,6 +169,8 @@
       voice: true,
       callTiming: 'normal',
       ghost: 'on',
+      intro: true,
+      heli: true,
       paceHud: true,
       master: 0.8,
       engineVol: 0.8,
@@ -189,7 +191,8 @@
     bests: {}, // stageKey -> {t, splits:[], car}
     daily: {},
     endless: {},
-    stats: { km: 0, stages: 0, stars: 0, resets: 0, jumps: 0 },
+    stats: { km: 0, stages: 0, stars: 0, resets: 0, jumps: 0, style: 0, launches: 0 },
+    xp: 0,
     seenHelp: false,
     name: 'YOU',
   });

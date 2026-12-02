@@ -34,6 +34,7 @@
   <div id="toast" class="hud"></div>
   <div id="wrong" class="hud">WRONG WAY</div>
   <div id="fps" class="hud hidden"></div>
+  <div id="style" class="hud"><div id="styleLbl"></div><div class="spr"><span id="stylePts"></span><span id="styleMult"></span></div><div class="sbr"><u id="styleBar"></u></div><div id="styleTot"></div><div id="stylePop"></div></div>
   <div id="hudBtns">
     <button id="bPause" title="Pause (Esc)">II</button>
     <button id="bCam" title="Camera (C)">◉</button>
@@ -46,6 +47,24 @@
     <button class="sec" id="rExit">EXIT REPLAY</button>
   </div>
 </div>
+
+<!-- stage intro title card -->
+<div id="intro" class="hidden">
+  <div class="lb top"></div><div class="lb bot"></div>
+  <div class="ititle"><div class="itag" id="iTag"></div><div class="iname" id="iName"></div><div class="isub" id="iSub"></div><div class="imed" id="iMed"></div></div>
+  <div class="iskip">PRESS ANY KEY OR TAP TO SKIP</div>
+</div>
+
+<!-- photo mode -->
+<div id="photoBar" class="hidden">
+  <span class="ptag">📷 PHOTO MODE</span>
+  <span class="phint">drag to orbit · scroll / pinch to zoom</span>
+  <label class="pfov">ZOOM <input type="range" id="phFov" min="20" max="90" step="1"></label>
+  <button class="sec" id="phFilter">FILTER: NATURAL</button>
+  <button class="go" id="phShot">SAVE PHOTO</button>
+  <button class="sec" id="phExit">DONE</button>
+</div>
+<div id="photoFlash"></div>
 
 <div id="touch">
   <div class="tb" id="tl" data-t="left">◀</div>
@@ -72,6 +91,7 @@
     <h1 class="logo">GO FAST<br><span>RALLY</span></h1>
     <div class="sub">Realistic handling. Procedural mountain stages. Your co-driver calls every turn.</div>
     <div class="profile" id="profile"></div>
+    <div class="lvl" id="lvl"></div>
     <div class="acct" id="acct"></div>
     <div class="mbtns">
       <button class="mb main" data-go="stages"><b>FEATURED STAGES</b><small>Nine hand-picked stages · earn stars</small></button>
@@ -88,6 +108,11 @@
       <button class="sec" id="toRiptide" style="border-color:#7ff5ff">🌊 RIPTIDE RUN</button>
     </div>
     <div class="foot">W A S D drive · SPACE handbrake · C camera · R reset</div>
+  </div>
+  <div class="card daycard" id="daycard">
+    <div class="dhd"><b>DAILY CHALLENGES</b><span id="dayLeft"></span></div>
+    <div id="dayList"></div>
+    <div class="dft">Drift, jump and launch to build <b>style</b> combos. Every stage earns XP toward your next level.</div>
   </div>
 </div>
 
@@ -203,6 +228,8 @@
       <div><b>CRESTS &amp; JUMPS</b><span>Lift off before big jumps and land straight. Landing sideways hurts.</span></div>
       <div><b>SURFACES</b><span>Gravel slides, tarmac grips, snow and ice barely hold. Rain cuts grip a lot on tarmac.</span></div>
       <div><b>GAMEPAD</b><span>RT throttle · LT brake · A handbrake · Y reset · X camera · LB / RB gears · START pause</span></div>
+      <div><b>STYLE &amp; LEVELS</b><span>Drifts, jumps and a perfect launch (hit the gas just before GO) build a style combo. Chain moves for up to ×5. Crashing loses it. Style pays credits and XP, and XP raises your driver level.</span></div>
+      <div><b>PHOTO MODE</b><span>Pause and press PHOTO MODE. Drag to orbit, scroll or pinch to zoom, pick a filter and save the picture.</span></div>
       <div><b>DRIVING TIP</b><span>Brake in a straight line, turn in, then feed the throttle. Weight moves with you: lift to turn in harder.</span></div>
     </div>
     <div class="row"><button class="go" data-go="back">GOT IT</button></div>
@@ -217,6 +244,7 @@
     <div class="col">
       <button class="go" id="pResume">RESUME</button>
       <button class="sec" id="pRestart">RESTART STAGE</button>
+      <button class="sec" id="pPhoto">📷 PHOTO MODE</button>
       <button class="sec" id="pSettings">SETTINGS</button>
       <button class="sec" id="pHelp">HOW TO PLAY</button>
       <button class="sec" id="pQuit">QUIT TO MENU</button>
@@ -233,6 +261,7 @@
         <div class="restime" id="resTime"></div>
         <div id="resMedal"></div>
         <div id="resBadges"></div>
+        <div id="resProg"></div>
         <div id="resSplits"></div>
         <div id="resStats" class="stats"></div>
       </div>
@@ -265,6 +294,9 @@
 <script src="js/ai.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/net.js"></script>
+<script src="js/style.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/heli.js"></script>
 <script src="js/session.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>

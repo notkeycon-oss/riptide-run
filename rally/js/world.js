@@ -1138,10 +1138,13 @@
       const t = this.elapsed;
       for (const p of this.people) {
         const dx = p.x - c.x, dz = p.z - c.z;
-        const near = dx * dx + dz * dz < 90 * 90;
+        const d2 = dx * dx + dz * dz;
+        const near = d2 < 90 * 90;
         p.wasActive = p.active;
         p.active = near;
-        p.jump = near ? Math.max(0, Math.sin(t * 9 + p.ph)) * 0.28 : 0;
+        // the closer the car, the wilder the crowd
+        const ex = near ? G.smoothstep(60, 15, Math.sqrt(d2)) : 0;
+        p.jump = near ? Math.max(0, Math.sin(t * (7 + ex * 5) + p.ph)) * (0.16 + ex * 0.34) : 0;
       }
       this._peopleMatrices(false);
     }

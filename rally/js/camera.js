@@ -22,6 +22,7 @@
     reset() {
       this.init = false;
       this.tv = null;
+      this._placed = false;
     }
     bump(a) {
       this.shake = Math.min(1.2, this.shake + a);

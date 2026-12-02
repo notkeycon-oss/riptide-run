@@ -5,6 +5,10 @@
   const V3 = THREE.Vector3;
   const REC_HZ = 30;
   const GHOST_HZ = 10;
+  // stage intro shots (seconds)
+  const SHOT_A = 2.3, SHOT_B = 1.6, SHOT_C = 1.8;
+  const INTRO_LEN = SHOT_A + SHOT_B + SHOT_C;
+  const ease = (u) => u * u * (3 - 2 * u);
 
   // medal times from the reference lap (calibrated against the autopilot)
   G.medalTimes = function (track) {
@@ -25,7 +29,7 @@
       const j = Math.floor(r() * (i + 1));
       [names[i], names[j]] = [names[j], names[i]];
     }
-    const cars = ['Vortex R5', 'Vortex R5', 'Havoc B', 'Sprite R2', 'Mistral 77', 'Atlas Raid'];
+    const cars = ['Vortex R5', 'Vortex R5', 'Havoc B', 'Sprite R2', 'Mistral 77', 'Atlas Raid', 'Tempest Evo', 'Scorpion 037'];
     const out = [];
     for (let i = 0; i < 11; i++) out.push({ name: names[i], car: cars[Math.floor(r() * cars.length)], t: m.gold * (0.975 + i * 0.027 + r() * 0.018) });
     out.sort((a, b) => a.t - b.t);
@@ -129,6 +133,134 @@
       } else this.state = 'ready';
       app.rig.reset();
       if (this.world.startLights) for (const l of this.world.startLights) l.material.color.setHex(0x330a0a);
+      if (!this.demo) {
+        this.style = new G.Style();
+        this.cockpitT = 0;
+        if (this.settings.heli !== false) {
+          this.heli = new G.Heli(app.scene, this.world.night);
+          this.heli.place(this.ph, this.world);
+        }
+      }
+    }
+
+    // ----- stage intro: a short flyover with the stage title -----
+    intro() {
+      const app = this.app, cfg = this.cfg, st = cfg.stage, tr = this.track;
+      this.state = 'intro';
+      this.introT = 0;
+      this.introSkip = false;
+      app.hud.show(false);
+      const $ = (id) => document.getElementById(id);
+      const ev = G.UI && G.UI.ev;
+      const tag = { featured: 'FEATURED STAGE', daily: 'DAILY STAGE', quick: 'QUICK STAGE', endless: 'ENDLESS RUN', event: ev ? `RALLY EVENT · STAGE ${ev.idx + 1} OF ${ev.stages.length}` : 'RALLY EVENT' }[cfg.mode] || 'STAGE';
+      $('iTag').textContent = tag;
+      $('iName').textContent = (st.name || G.THEMES[st.theme].name).toUpperCase();
+      const bits = [G.THEMES[st.theme].name];
+      if (!tr.endless) bits.push(st.km + ' km', G.DIFFICULTY[st.diff].name);
+      bits.push(G.TIMES[st.time].name);
+      if (st.weather !== 'clear') bits.push(G.WEATHER[st.weather].name);
+      $('iSub').textContent = bits.join(' · ');
+      if (tr.endless) $('iMed').innerHTML = '<span>75 s on the clock</span><span>every km adds time</span>';
+      else {
+        const m = this.medals;
+        $('iMed').innerHTML = `<span class="g">GOLD ${G.fmtTime(m.gold)}</span><span class="s">SILVER ${G.fmtTime(m.silver)}</span><span class="b">BRONZE ${G.fmtTime(m.bronze)}</span>` + (this.best ? `<span class="me">YOUR BEST ${G.fmtTime(this.best.t)}</span>` : '');
+      }
+      const el = $('intro');
+      el.classList.remove('hidden', 'on');
+      void el.offsetWidth;
+      el.classList.add('on');
+      this._skipFn = (e) => {
+        if (e.type === 'keydown' && (e.code === 'Escape' || e.code === 'KeyP' || e.repeat)) return;
+        this.introSkip = true;
+      };
+      window.addEventListener('keydown', this._skipFn);
+      window.addEventListener('pointerdown', this._skipFn);
+      if (!tr.endless) {
+        const spoken = cfg.mode === 'daily' ? 'Daily stage' : (st.name || '').replace(/^SS(\d) · /, 'Stage $1, ');
+        G.audio.say(spoken + '. ' + st.km + (st.km === 1 ? ' kilometre.' : ' kilometres.'));
+      }
+    }
+    _endIntro() {
+      if (this._skipFn) {
+        window.removeEventListener('keydown', this._skipFn);
+        window.removeEventListener('pointerdown', this._skipFn);
+        this._skipFn = null;
+      }
+      document.getElementById('intro').classList.add('hidden');
+      document.getElementById('intro').classList.remove('on');
+      const rig = this.app.rig;
+      rig.reset();
+      rig.fov = 60;
+      this.app.hud.show(true);
+      G.input.clear();
+      this.start();
+    }
+    _intro(dt) {
+      const app = this.app, ph = this.ph, tr = this.track, cam = app.camera;
+      this.introT += dt;
+      // skip with any key, tap or pad input
+      const I = G.input.poll(dt);
+      if (I.throttle > 0.5 || I.brake > 0.5 || I.handbrake > 0.5 || Math.abs(I.steer) > 0.6 || G.input.take('confirm')) this.introSkip = true;
+      ph.input.throttle = ph.input.brake = ph.input.steer = ph.input.handbrake = 0;
+      if (this.introSkip || this.introT >= INTRO_LEN) {
+        this._endIntro();
+        return;
+      }
+      const T = this.introT;
+      const v = this.v, p = this.tmpP;
+      const fwd = v[0].set(0, 0, -1).applyQuaternion(ph.q);
+      const carYaw = Math.atan2(fwd.x, fwd.z);
+      let fov = 55;
+      let focus = ph.pos;
+      if (T < SHOT_A) {
+        // drone flying down the road ahead of the start
+        const u = T / SHOT_A;
+        const s = tr.START + 50 + 170 * u;
+        tr.pointAt(s, p);
+        cam.position.set(p.x, p.y + 15 - 5 * u, p.z);
+        const q = tr.pointAt(s + 70, {});
+        cam.up.set(0, 1, 0);
+        cam.lookAt(q.x, q.y + 1, q.z);
+        fov = 58;
+        focus = v[1].set(p.x, p.y, p.z);
+      } else if (T < SHOT_A + SHOT_B) {
+        // low trackside shot of the car waiting under the start gantry
+        const u = (T - SHOT_A) / SHOT_B;
+        tr.pointAt(tr.START + 17 - 6 * u, p);
+        const side = -(p.hw * 1.24 + 2.6);
+        const x = p.x - Math.sin(p.h) * side, z = p.z + Math.cos(p.h) * side;
+        const y = Math.max(this.world.heightAt(x, z) + 1.0, p.y + 0.7);
+        cam.position.set(x, y, z);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(ph.pos.x, ph.pos.y + 0.55, ph.pos.z);
+        fov = 34;
+      } else {
+        // sweep round to the chase camera
+        const u = ease(Math.min(1, (T - SHOT_A - SHOT_B) / SHOT_C));
+        const a = carYaw + Math.PI - 2.1 * (1 - u);
+        const r = G.lerp(7.6, 5.6, u), h = G.lerp(1.0, 1.95, u);
+        const x = ph.pos.x + Math.sin(a) * r, z = ph.pos.z + Math.cos(a) * r;
+        let y = ph.pos.y + h;
+        const gy = this.world.heightAt(x, z) + 0.9;
+        if (y < gy) y = gy;
+        cam.position.set(x, y, z);
+        const lx = G.lerp(ph.pos.x, ph.pos.x + Math.sin(carYaw) * 3, u), lz = G.lerp(ph.pos.z, ph.pos.z + Math.cos(carYaw) * 3, u);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(lx, ph.pos.y + G.lerp(0.5, 0.75, u), lz);
+        fov = G.lerp(48, 60, u);
+      }
+      app.rig.viewShift(0);
+      if (Math.abs(cam.fov - fov) > 0.01) {
+        cam.fov = fov;
+        cam.updateProjectionMatrix();
+      }
+      if (T > SHOT_A + SHOT_B - 0.25) document.getElementById('intro').classList.add('out');
+      this.model.update(ph);
+      this.model.setCockpit(false);
+      this.fx.update(dt);
+      this.world.update(dt, focus.x, focus.z, cam, ph.pos);
+      if (this.heli) this.heli.update(dt, ph, this.world, cam);
+      G.audio.update(null, dt, { crowd: this._crowd(dt, ph), heli: this.heli ? this.heli.loudness() : 0 });
     }
 
     // ----- countdown -----
@@ -138,6 +270,7 @@
       this.cdStep = -1;
       this.ph.held = true;
       if (this.track.endless) this.timeLeft = 75;
+      if (!this.demo && (G.save.data.stats.launches | 0) < 3) this.app.hud.toast('PERFECT LAUNCH: HIT THE GAS JUST BEFORE GO', 3.6);
       G.audio.startEngine(this.spec);
       this.app.hud.setStage(this.cfg.stage.name || G.THEMES[this.cfg.stage.theme].name, this.track.endless ? [] : this.track.splits.map((s) => (s - this.track.START) / this.track.length), !this.track.endless);
       this.lastCallS = -1;
@@ -158,6 +291,13 @@
           for (const l of L) l.material.color.setHex(0x22ff55);
           this.app.hud.flash('GO!', 0.9, '#3ddc84');
           G.audio.beep(true);
+          // perfect launch: revs in the sweet spot as the lights go green
+          const ph = this.ph, rr = ph.rpm / ph.spec.redline;
+          if (this.style && ph.input.throttle > 0.3 && rr >= 0.55 && rr <= 0.9) {
+            this.style.perfectLaunch();
+            G.save.data.stats.launches = (G.save.data.stats.launches | 0) + 1;
+            this.app.hud.flashSub('<span style="color:#3ddc84">PERFECT LAUNCH</span>', 1.6);
+          } else if (this.style && ph.input.throttle > 0.3 && rr > 0.9) this.app.hud.flashSub('<span style="color:#ffb03a">TOO MANY REVS</span>', 1.3);
           this.ph.held = false;
           this.state = 'run';
           this.t = 0;
@@ -216,6 +356,7 @@
         if (tr.endless) this.timeLeft -= pp;
         else this.pen += pp;
         this.app.hud.flashSub(`<span style="color:#ff6b5e">${reason || 'RESET'} · +${pp}s</span>`, 1.8);
+        if (this.style) this.style.crash('COMBO LOST');
       }
     }
 
@@ -248,6 +389,7 @@
       const app = this.app, ph = this.ph, tr = this.track, hud = app.hud;
       const inp = G.input;
       if (this.state === 'replay') return this._replay(dt);
+      if (this.state === 'intro') return this._intro(dt);
       if (this.state === 'ready') {
         this._render(dt, true);
         return;
@@ -303,11 +445,13 @@
           }
         }
         this.topSpeed = Math.max(this.topSpeed, ph.speed);
+        if (app.rig.mode === 2) this.cockpitT += dt;
         this._checkpoints();
         this._callNotes(false);
         this._autoReset(dt, q);
         this._record(dt);
       }
+      if (this.style) this.style.update(dt, ph, this.state === 'run');
       if (this.demo) this._demoLogic(dt, q);
       if (this.state === 'finished') {
         this.finT += dt;
@@ -328,6 +472,7 @@
           this.app.rig.bump(Math.min(1, e.v / 12));
           if (e.kind === 'rock' || e.kind === 'rail' || e.kind === 'post') this.fx.sparks(ph.pos, ph.vel, Math.min(30, e.v * 2));
           if (e.v > 9 && !this.demo && ph.damageMult() > 0) this.app.hud.toast('HEAVY DAMAGE', 1.2);
+          if (this.style && this.state === 'run' && e.v > 6) this.style.crash('WIPED OUT');
         } else if (e.type === 'land') {
           G.audio.land(e.v);
           this.app.rig.bump(Math.min(0.8, e.v / 10));
@@ -336,6 +481,7 @@
             this.jumps++;
             G.save.data.stats.jumps++;
             if (e.air > 0.9) this.app.hud.toast('BIG AIR  ' + e.air.toFixed(1) + 's', 1.2);
+            if (this.style) this.style.land(e.air);
           }
         } else if (e.type === 'pop') {
           if (Math.random() < 0.8) {
@@ -476,13 +622,17 @@
       const tr = this.track;
       const total = this.t + this.pen;
       G.audio.hush();
+      if (this.style) this.style.finish();
       const r = {
         key: this.key, cfg: this.cfg, endless: tr.endless, time: total, raw: this.t, pen: this.pen, resets: this.resets,
         splits: this.splitTimes.slice(), topSpeed: this.topSpeed, maxAir: this.maxAir, jumps: this.jumps,
         distance: Math.max(0, this.sMax - tr.START), damage: JSON.parse(JSON.stringify(this.ph.damage)),
         carId: this.cfg.carId,
+        style: this.style ? this.style.total : 0, air: this.style ? this.style.air : 0, bestMult: this.style ? this.style.bestMult : 1,
+        launch: this.style ? this.style.launch : false,
       };
       const S = G.save.data;
+      S.stats.style = (S.stats.style | 0) + r.style;
       S.stats.km += r.distance / 1000;
       S.stats.stages++;
       if (tr.endless) {
@@ -508,11 +658,20 @@
         this.app.hud.flash('FINISH', 2, '#ffc21a');
         this.app.hud.flashSub(G.fmtTime(total) + (r.newBest ? ' · <span style="color:#3ddc84">NEW BEST</span>' : ''), 3);
       }
-      // credits
-      r.credits = this._payout(r);
-      G.save.earn(r.credits);
+      // credits: the stage, style, then daily challenges and level-ups
+      r.styleCr = Math.min(500, Math.round(r.style / 50));
+      r.stageCr = this._payout(r);
+      G.save.earn(r.stageCr + r.styleCr);
+      r.prog = G.Progress.stageDone({
+        endless: tr.endless, km: r.distance / 1000, medal: r.medal | 0, style: r.style, air: r.air, bestMult: r.bestMult, launch: r.launch,
+        resets: this.resets, jumps: this.jumps, top: this.topSpeed, theme: tr.themeKey, newBest: !!r.newBest, hadBest: r.prevBest != null,
+        cockpit: this.t > 5 && this.cockpitT / this.t > 0.85,
+      });
+      r.credits = r.stageCr + r.styleCr + r.prog.credits;
       G.save.write();
       this.result = r;
+      for (const c of r.prog.challenges) this.app.hud.toast('CHALLENGE COMPLETE: ' + c.text.toUpperCase(), 3);
+      if (r.prog.levels.length) setTimeout(() => G.audio.levelUp(), 900);
       // world leaderboard (featured, daily and quick stages)
       if (!tr.endless && this.cfg.mode !== 'event' && G.NET && G.NET.signedIn()) {
         const pi = G.perfIndex(G.carById(this.cfg.carId), this.spec.ups);
@@ -669,8 +828,9 @@
       // world streaming: focus a bit ahead of the car
       const fx = ph.pos.x + ph.vel.x * 1.2, fz = ph.pos.z + ph.vel.z * 1.2;
       this.world.update(dt, fx, fz, app.camera, ph.pos);
+      if (this.heli) this.heli.update(dt, ph, this.world, app.camera);
       // audio
-      G.audio.update(this.demo ? null : ph, dt, { rain: this.world.wet, snow: tr.surface === 'snow' });
+      G.audio.update(this.demo ? null : ph, dt, { rain: this.world.wet, snow: tr.surface === 'snow', crowd: this.demo ? 0 : this._crowd(dt, ph), heli: this.heli ? this.heli.loudness() : 0 });
       if (this.demo) return;
       // HUD
       hud.tick(dt);
@@ -710,6 +870,34 @@
         this._miniT = 1 / 30;
         hud.minimap(tr, ph, this.sCur, gp ? gp.pos : null);
       }
+    }
+
+    // spectators: how loud they are, and the odd camera flash
+    _crowd(dt, car) {
+      const P = this.world.people;
+      if (!P || !P.length) return 0;
+      let best = 1e9, n = 0;
+      for (const p of P) {
+        const dx = p.x - car.pos.x, dz = p.z - car.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < best) best = d2;
+        if (d2 < 1600) n++;
+      }
+      const d = Math.sqrt(best);
+      const lvl = G.smoothstep(75, 12, d) * (0.45 + 0.55 * Math.min(1, (car.speed || 0) / 22)) * Math.min(1, 0.5 + n / 16);
+      // camera flashes from the crowd as you go by
+      if (lvl > 0.25 && Math.random() < dt * lvl * 9) {
+        const near = [];
+        for (const p of P) {
+          const dx = p.x - car.pos.x, dz = p.z - car.pos.z;
+          if (dx * dx + dz * dz < 1600) near.push(p);
+        }
+        if (near.length) {
+          const p = near[Math.floor(Math.random() * near.length)];
+          this.fx.glow.spawn(p.x, p.y + 1.65, p.z, 0, 0, 0, 0.1, 1.1, 0.5, 1, 1, 1, 1, 0, 0);
+        }
+      }
+      return lvl;
     }
 
     // ----- replay -----
@@ -780,7 +968,8 @@
         app.rig.mode = m;
       }
       this.world.update(dt, F.pos.x, F.pos.z, app.camera, F.pos);
-      G.audio.update(F, dt, { rain: this.world.wet, snow: this.track.surface === 'snow' });
+      if (this.heli) this.heli.update(dt, F, this.world, app.camera);
+      G.audio.update(F, dt, { rain: this.world.wet, snow: this.track.surface === 'snow', crowd: this._crowd(dt, F), heli: this.heli ? this.heli.loudness() : 0 });
       app.hud.tick(dt);
       app.hud.car(F, this.settings.units);
       app.hud.timer(a.t + (b.t - a.t) * k, null, 0, 'REPLAY');
@@ -796,6 +985,12 @@
       G.audio.hush();
       this.model.dispose();
       if (this.ghost) this.ghost.model.dispose();
+      if (this.heli) this.heli.dispose();
+      if (this._skipFn) {
+        window.removeEventListener('keydown', this._skipFn);
+        window.removeEventListener('pointerdown', this._skipFn);
+        this._skipFn = null;
+      }
       this.fx.dispose();
       this.world.dispose();
     }

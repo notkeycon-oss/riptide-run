@@ -242,3 +242,95 @@ table.tb td.p{color:var(--dim);width:28px}
 .st .wr{font-size:13px;color:#8fd8ff;font-variant-numeric:tabular-nums;min-height:16px}
 .cashline{margin-top:8px;font-size:20px;font-weight:800;color:var(--accent)}
 .cashline small{color:var(--dim);font-size:15px;font-weight:600}
+
+/* ---------- style combo meter ---------- */
+#style{top:64px;right:20px;text-align:right;width:220px}
+#styleLbl{font-size:16px;font-weight:800;letter-spacing:3px;color:var(--accent);height:19px;white-space:nowrap}
+#style .spr{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:46px}
+#stylePts{font-size:42px;font-weight:800;font-style:italic;font-variant-numeric:tabular-nums;line-height:1}
+#styleMult{font-size:26px;font-weight:800;font-style:italic;color:#16120a;background:var(--accent);border-radius:8px;padding:0 8px;line-height:1.25;text-shadow:none}
+#styleMult:empty{display:none}
+#styleMult.m3{background:#ff9a1f}#styleMult.m4{background:#ff5a1f;color:#fff}#styleMult.m5{background:#ff2d55;color:#fff;box-shadow:0 0 16px rgba(255,45,85,.8)}
+#style .sbr{height:4px;border-radius:2px;background:rgba(255,255,255,.15);margin:3px 0 0 auto;overflow:hidden;width:170px}
+#style .sbr u{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+#style:not(.live) #styleLbl,#style:not(.live) .spr,#style:not(.live) .sbr{visibility:hidden}
+#styleTot{font-size:15px;font-weight:700;letter-spacing:2px;color:var(--dim);margin-top:4px;min-height:18px}
+#stylePop{position:absolute;right:0;top:18px;font-size:34px;font-weight:800;font-style:italic;opacity:0;white-space:nowrap}
+#stylePop.bank{color:var(--good);animation:spop 1.2s ease-out}
+#stylePop.lost{color:var(--bad);font-size:26px;letter-spacing:2px;animation:spop 1.2s ease-out}
+@keyframes spop{0%{opacity:0;transform:translateY(10px) scale(.9)}14%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-30px)}}
+body.touch #style{top:56px;right:10px;width:170px}
+body.touch #stylePts{font-size:30px}body.touch #style .spr{height:34px}body.touch #styleMult{font-size:20px}
+body.touch #styleLbl{font-size:13px;height:16px}body.touch #style .sbr{width:130px}body.touch #styleTot{font-size:13px}
+@media (max-height:500px){#style{top:52px;width:180px}#stylePts{font-size:30px}#style .spr{height:34px}#styleMult{font-size:20px}#styleLbl{font-size:13px;height:16px}}
+
+/* ---------- stage intro ---------- */
+#intro{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+#intro .lb{position:absolute;left:0;right:0;height:11vh;background:#000;transition:transform .55s ease}
+#intro .lb.top{top:0;transform:translateY(-100%)}
+#intro .lb.bot{bottom:0;transform:translateY(100%)}
+#intro.on .lb{transform:none}
+#intro.on.out .lb.top{transform:translateY(-100%)}
+#intro.on.out .lb.bot{transform:translateY(100%)}
+#intro .ititle{position:absolute;left:max(24px,6vw);right:24px;bottom:calc(11vh + 22px);text-align:left;opacity:0;transform:translateX(-36px);transition:opacity .5s .2s,transform .6s .2s}
+#intro.on .ititle{opacity:1;transform:none}
+#intro.on.out .ititle{opacity:0;transform:translateX(36px);transition:opacity .3s,transform .3s}
+.itag{display:inline-block;font-size:16px;font-weight:800;letter-spacing:4px;color:#16120a;background:var(--accent);padding:2px 10px;border-radius:4px}
+.iname{font-size:clamp(40px,7.6vw,96px);font-weight:800;font-style:italic;line-height:.95;text-shadow:0 4px 24px rgba(0,0,0,.65);margin-top:6px;letter-spacing:1px}
+.isub{font-size:22px;font-weight:700;letter-spacing:2px;text-shadow:0 2px 8px rgba(0,0,0,.8);margin-top:2px}
+.imed{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.imed span{font-size:16px;font-weight:800;letter-spacing:2px;padding:3px 11px;border-radius:999px;background:rgba(10,14,20,.62);border:1px solid rgba(255,255,255,.2);font-variant-numeric:tabular-nums}
+.imed .g{color:var(--gold)}.imed .s{color:var(--silver)}.imed .b{color:var(--bronze)}.imed .me{color:var(--good)}
+.iskip{position:absolute;right:24px;bottom:3.6vh;font-size:14px;font-weight:700;letter-spacing:3px;color:rgba(255,255,255,.6);opacity:0;transition:opacity .4s .8s}
+#intro.on .iskip{opacity:1}
+#intro.on.out .iskip{opacity:0;transition:opacity .2s}
+@media (max-height:500px){.iname{font-size:44px}.isub{font-size:17px}.imed span{font-size:13px}#intro .ititle{bottom:calc(11vh + 10px)}}
+
+/* ---------- photo mode ---------- */
+#photoBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:rgba(10,14,20,.72);padding:8px 14px;border-radius:18px;border:1px solid var(--line);width:max-content;max-width:96vw;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#photoBar .sec,#photoBar .go{margin:0}
+#photoBar .sec{font-size:16px;padding:6px 16px}
+#photoBar .go{font-size:20px;padding:6px 24px}
+.ptag{font-weight:800;letter-spacing:3px;font-size:17px}
+.phint{font-size:14px;color:var(--dim)}
+.pfov{font-size:14px;font-weight:700;letter-spacing:2px;display:flex;align-items:center;gap:6px}
+.pfov input{width:110px}
+#photoFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8}
+#photoFlash.on{animation:pflash .45s ease-out}
+@keyframes pflash{0%{opacity:.85}100%{opacity:0}}
+@media (max-width:760px){.phint{display:none}}
+
+/* ---------- driver level + daily challenges ---------- */
+#menu{flex-wrap:wrap;gap:0 16px}
+.lvl{display:flex;align-items:center;gap:10px;margin-top:8px}
+.lvl .lv{font-size:18px;font-weight:800;font-style:italic;letter-spacing:1px;color:#16120a;background:linear-gradient(90deg,var(--accent),#ffa41a);border-radius:8px;padding:1px 10px;white-space:nowrap}
+.xpb{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;min-width:80px}
+.xpb u{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .8s ease}
+.lvl .xpt{font-size:14px;color:var(--dim);font-weight:700;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.panel.side .card.daycard{margin:auto max(16px,3vw) auto auto;max-width:340px;padding:16px 18px;text-align:left}
+.dhd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.dhd b{font-size:19px;font-weight:800;letter-spacing:2px;font-style:italic}
+.dhd span{font-size:13px;color:var(--dim);font-weight:700;letter-spacing:1px}
+.ch{margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.ch .ct{font-size:16px;font-weight:700;line-height:1.15;display:flex;justify-content:space-between;gap:8px}
+.ch .ct em{font-style:normal;color:var(--accent);white-space:nowrap}
+.ch .cb{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px}
+.ch .cb u{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.ch .cp{font-size:13px;color:var(--dim);margin-top:3px;font-variant-numeric:tabular-nums}
+.ch.done{border-color:rgba(61,220,132,.55);background:rgba(61,220,132,.1)}
+.ch.done .cb u{background:var(--good)}
+.ch.done .ct em{color:var(--good)}
+.dft{font-size:13px;color:var(--dim);margin-top:10px;line-height:1.3}
+.dft b{color:var(--accent)}
+@media (max-width:900px){.panel.side .card.daycard{margin:12px auto 16px max(16px,4vw);max-width:min(470px,94vw)}}
+@media (max-height:500px){.ch{padding:5px 8px;margin-top:6px}.ch .ct{font-size:14px}.dft{display:none}}
+
+/* results: XP, level-ups, challenges */
+#resProg{margin-top:10px}
+.rxp{display:flex;align-items:center;gap:10px}
+.rxp .lv{font-size:17px;font-weight:800;font-style:italic;color:#16120a;background:linear-gradient(90deg,var(--accent),#ffa41a);border-radius:8px;padding:1px 10px;white-space:nowrap}
+.rxp .xpt{font-size:15px;font-weight:800;color:var(--accent);white-space:nowrap}
+.rline{font-size:15px;color:var(--dim);margin-top:5px;font-weight:600}
+.rline b{color:var(--ink)}
+.rline.rgood b{color:var(--good)}
+@media (max-height:500px){#photoBar{gap:6px;padding:6px 10px;bottom:8px;flex-wrap:nowrap}.ptag{display:none}#photoBar .go{font-size:16px;padding:5px 16px}#photoBar .sec{font-size:13px;padding:5px 12px;letter-spacing:1px}.pfov{font-size:12px}.pfov input{width:80px}}

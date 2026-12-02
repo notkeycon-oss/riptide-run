@@ -95,6 +95,7 @@
       $('pResume').onclick = () => this.app.resume();
       $('pRestart').onclick = () => this.app.restart();
       $('pSettings').onclick = () => { this.backTo = 'pause'; this.open('settings'); };
+      $('pPhoto').onclick = () => this.app.photoStart();
       $('pHelp').onclick = () => { this.backTo = 'pause'; this.show('help'); };
       $('pQuit').onclick = () => this.app.quitToMenu();
       // results
@@ -280,6 +281,26 @@
       const d = this.dailyStage();
       const db = S.bests[this.trackKey(d)];
       $('dailySub').textContent = `${G.THEMES[d.theme].name} · ${d.km} km · ${db ? 'your best ' + G.fmtTime(db.t) : 'not driven yet'}`;
+      // driver level
+      const li = G.Progress.levelInfo(S.xp | 0);
+      $('lvl').innerHTML = `<span class="lv">LV ${li.level}</span><div class="xpb"><u style="width:${(li.frac * 100).toFixed(1)}%"></u></div><span class="xpt">${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP</span>`;
+      this.renderChallenges();
+    },
+    renderChallenges() {
+      const list = G.Progress.today();
+      const now = new Date();
+      const mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const mins = Math.max(0, Math.round((mid - now) / 60000));
+      $('dayLeft').textContent = `NEW IN ${Math.floor(mins / 60)}H ${mins % 60}M`;
+      const unit = (c, v) => (c.def.unit === 'km' ? (+v).toFixed(1) : c.def.unit === 's' ? (+v).toFixed(1) + ' s' : c.def.id === 'speed' ? Math.round(G.save.data.settings.units === 'mph' ? v * 0.6214 : v) : Math.floor(v).toLocaleString());
+      $('dayList').innerHTML = list
+        .map((c) => {
+          const p = c.done ? c.target : Math.min(c.prog, c.target);
+          const tgt = c.def.id === 'speed' ? unit(c, c.target) : c.def.unit === 'km' ? c.target : c.target.toLocaleString();
+          const prog = c.done ? 'DONE ✓' : c.def.mode === 'max' && c.def.id !== 'combo' ? `best ${unit(c, c.prog)} / ${tgt}` : `${unit(c, p)} / ${tgt}`;
+          return `<div class="ch${c.done ? ' done' : ''}"><div class="ct"><span>${esc(c.text)}</span><em>+${c.reward} CR</em></div><div class="cb"><u style="width:${((p / c.target) * 100).toFixed(1)}%"></u></div><div class="cp">${prog}</div></div>`;
+        })
+        .join('');
     },
 
     // ---------- featured ----------
@@ -675,6 +696,8 @@
       box.appendChild(this.seg('Traction control', 'tc', S, [[true, 'ON'], [false, 'OFF']], live));
       box.appendChild(this.seg('Damage', 'damage', S, [['off', 'OFF'], ['normal', 'NORMAL'], ['realistic', 'REALISTIC']], live));
       box.appendChild(this.seg('Ghost car', 'ghost', S, [['on', 'SHOW'], ['faint', 'FAINT'], ['off', 'HIDE']], live, 'Press G in a stage to switch'));
+      box.appendChild(this.seg('Stage intro', 'intro', S, [[true, 'ON'], [false, 'OFF']], live, 'Flyover and title card before each stage'));
+      box.appendChild(this.seg('TV helicopter', 'heli', S, [[true, 'ON'], [false, 'OFF']], live, 'Follows you down the stage. Takes effect on the next stage'));
       grp('CO-DRIVER');
       box.appendChild(this.seg('Voice', 'voice', S, [[true, 'ON'], [false, 'OFF']], live));
       box.appendChild(this.seg('Call timing', 'callTiming', S, [['early', 'EARLY'], ['normal', 'NORMAL'], ['late', 'LATE']], live));
@@ -778,6 +801,29 @@
         this.drawBoard($('resBoard'), r.key, cur);
       } else $('resBoard').innerHTML = this._fieldHtml || '';
     },
+    // XP bar, level-ups, style and daily challenges on the results screen
+    renderResProg(r) {
+      const P = r.prog;
+      if (!P) {
+        $('resProg').innerHTML = '';
+        return;
+      }
+      const to = P.to, lvUp = P.levels.length > 0;
+      let h = `<div class="rxp"><span class="lv">LV ${to.level}</span><div class="xpb"><u id="resXp" style="width:${lvUp ? 0 : (P.from.frac * 100).toFixed(1)}%"></u></div><span class="xpt">+${P.xp.toLocaleString()} XP</span></div>`;
+      const parts = [];
+      if (r.stageCr) parts.push(`stage <b>+${r.stageCr.toLocaleString()}</b>`);
+      if (r.style > 0) parts.push(`style ${Math.round(r.style).toLocaleString()} pts${r.bestMult > 1 ? ' · best ×' + r.bestMult : ''} <b>+${r.styleCr.toLocaleString()}</b>`);
+      if (parts.length) h += `<div class="rline">${parts.join(' · ')}</div>`;
+      for (const l of P.levels) h += `<div class="rline rgood">LEVEL UP! <b>LV ${l.level}</b> · <b>+${l.cr.toLocaleString()} CR</b></div>`;
+      for (const c of P.challenges) h += `<div class="rline rgood">✓ ${esc(c.text)} · <b>+${c.reward} CR</b></div>`;
+      $('resProg').innerHTML = h;
+      // fill the bar once the panel is on screen
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = $('resXp');
+        if (el) el.style.width = (to.frac * 100).toFixed(1) + '%';
+      }));
+    },
+
     showResults(r) {
       this.lastResult = r;
       const st = r.cfg.stage;
@@ -825,6 +871,7 @@
         $('resRetry').classList.toggle('hidden', r.cfg.mode === 'event');
       }
       $('resBadges').innerHTML = badges.join('') + (r.credits ? `<div class="cashline">+${r.credits.toLocaleString()} CR <small>· you have ${G.save.credits().toLocaleString()} CR to spend in the garage</small></div>` : '');
+      this.renderResProg(r);
       this.resTab = !r.endless && r.cfg.mode !== 'event' && G.NET.signedIn() ? 'world' : 'field';
       $('resTabs').classList.toggle('hidden', !!(r.endless || r.cfg.mode === 'event'));
       this.renderResBoard();
