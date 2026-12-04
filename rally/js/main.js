@@ -72,9 +72,48 @@
         if (G.NET.signedIn() && !name) return G.NET.pullProfile();
       }).then(() => this.checkAdmin()).catch(() => {});
       setInterval(() => this.checkAdmin(), 60000);
+      // event settings and announcements from the admin panel: picked up within about 10 seconds
+      const cfgTick = () => G.NET.pollCfg().then(() => this.onCfg());
+      cfgTick();
+      setInterval(cfgTick, 10000);
+      setInterval(() => this.showAnn(), 1000);
+      document.getElementById('ntOk').onclick = () => {
+        G.audio.click();
+        document.getElementById('notice').classList.add('hidden');
+      };
       setInterval(() => G.NET.presence(this.state === 'race' ? 'racing' : 'menu'), 5000);
       this.photoInit();
       window.addEventListener('pagehide', () => G.NET.goOffline());
+    },
+
+    onCfg() {
+      const c = G.NET.cfg;
+      const sig = JSON.stringify([c.msg, c.payMul, c.eg, c.gfeat, c.maint]);
+      if (sig !== this._cfgSig) {
+        this._cfgSig = sig;
+        if (UI.current === 'menu') UI.renderMenu();
+        if (UI.current === 'stages') UI.renderStages();
+      }
+      if (G.NET.maint && G.MP.code) G.MP.maintKick();
+      this.showAnn();
+    },
+    // an announcement pops up once, but never in the middle of driving
+    showAnn() {
+      const a = G.NET.cfg.ann, S = G.save.data;
+      if (!a || typeof a !== 'object' || !(+a.t > (S.annSeen || 0))) return;
+      if (!G.NET.forRally(a.g) || Date.now() - a.t > 864e5) {
+        S.annSeen = +a.t;
+        G.save.write();
+        return;
+      }
+      const s = this.session;
+      const driving = this.state === 'race' && s && ['intro', 'ready', 'countdown', 'run'].includes(s.state) && !this.paused && !this.mpMenu;
+      if (driving || this.state === 'loading' || this.photo) return;
+      S.annSeen = +a.t;
+      G.save.write();
+      document.getElementById('ntText').textContent = String(a.text || '').slice(0, 200);
+      document.getElementById('notice').classList.remove('hidden');
+      G.audio.chime();
     },
 
     async checkAdmin() {

@@ -111,7 +111,8 @@
     },
     // everything that happens at the end of a stage: XP, challenges, level-ups
     stageDone(st) {
-      const res = { xp: this.stageXP(st), challenges: [], levels: [], credits: 0 };
+      // st.mul: the admin's event multiplier
+      const res = { xp: Math.round(this.stageXP(st) * (st.mul || 1)), challenges: [], levels: [], credits: 0 };
       res.challenges = this.record(st);
       for (const c of res.challenges) {
         res.xp += c.xp;

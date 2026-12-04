@@ -1440,6 +1440,10 @@ let ADM = { speed: 1, cash: 0, xp: 0, all: false, ep: null };   // adm/{you}: wr
 let EXC = {};                                                     // exc/{you}: admin-exclusive items you've been given (kept separately from gifts)
 const ownsExcl = (cat, id) => !!((EXC[cat] && EXC[cat][id]) || (ADM.items && ADM.items[cat] && ADM.items[cat][id]));
 let CFG = { msg: '', payMul: 1, feat: '' };                       // cfg: global event settings
+// which game the admin's event / announcement is for: 'both' (or missing), 'riptide' or 'rally' (Go Fast Rally)
+const forRiptide = g => !g || g === 'both' || g === 'riptide';
+const evMsg = () => forRiptide(CFG.eg) ? CFG.msg : '';
+const evMul = () => forRiptide(CFG.eg) ? clamp(+CFG.payMul || 1, 1, 5) : 1;
 let BANNED = false, BAN = null;
 const offline = () => BANNED || !!CFG.maint;   // online features switched off for this racer
 const boosted = () => (ADM.speed || 1) !== 1;
@@ -1471,7 +1475,7 @@ function payout(meta, t, opts = {}) {
   if (featuredMap().id === meta.id) { lines.push(['Featured map of the day ×1.25', Math.round(c * 0.25), Math.round(x * 0.25)]); c = Math.round(c * 1.25); x = Math.round(x * 1.25); }
   const di = dailyInfo();
   if (di.fresh) { const dc = dailyCash(di.streak); lines.push([`Daily bonus · ${di.streak}-day streak`, dc, 30]); c += dc; x += 30; }
-  const pm = clamp(+CFG.payMul || 1, 1, 5);
+  const pm = evMul();
   if (pm > 1) { lines.push([`Event bonus ×${pm}`, Math.round(c * (pm - 1)), Math.round(x * (pm - 1))]); c = Math.round(c * pm); x = Math.round(x * pm); }
   return { cash: c, xp: x, lines };
 }
@@ -3553,7 +3557,7 @@ function refreshLabels() {
   $('topbar').innerHTML = top + (stk > 0 ? `<span class="pill">🔥 ${stk}-DAY STREAK</span>` : '') + admPills + (BANNED ? `<span class="pill" style="color:var(--bad)">⛔ BANNED${BAN && BAN.until ? ' UNTIL ' + new Date(BAN.until).toLocaleDateString() : ''}</span>` : '') + (CFG.maint ? '<span class="pill" style="color:var(--accent)">🛠 ONLINE MAINTENANCE</span>' : '');
   $('gTop').innerHTML = top;
   const fm = featuredMap();
-  $('dailyTxt').innerHTML = (CFG.msg ? `<div style="margin-bottom:4px;color:var(--accent);font-weight:700">📣 ${esc(CFG.msg)}</div>` : '') + ((+CFG.payMul || 1) > 1 ? `<b style="color:#ff9bd2">🎉 EVENT: ×${+CFG.payMul} money & mastery on every race!</b> ` : '') + (di.fresh ? `🎁 <b style="color:#7dffb0">Daily bonus ready</b> — finish any race to collect (${di.streak > 1 ? `day ${di.streak} streak, ` : ''}+${money(dailyCash(di.streak))}). ` : 'Daily bonus collected — come back tomorrow to keep the streak. ') + `Featured today: <b style="color:var(--accent)">${fm.name}</b> pays ×1.25`;
+  $('dailyTxt').innerHTML = (evMsg() ? `<div style="margin-bottom:4px;color:var(--accent);font-weight:700">📣 ${esc(evMsg())}</div>` : '') + (evMul() > 1 ? `<b style="color:#ff9bd2">🎉 EVENT: ×${evMul()} money & mastery on every race!</b> ` : '') + (di.fresh ? `🎁 <b style="color:#7dffb0">Daily bonus ready</b> — finish any race to collect (${di.streak > 1 ? `day ${di.streak} streak, ` : ''}+${money(dailyCash(di.streak))}). ` : 'Daily bonus collected — come back tomorrow to keep the streak. ') + `Featured today: <b style="color:var(--accent)">${fm.name}</b> pays ×1.25`;
 }
 
 // ================= menus =================
@@ -4435,7 +4439,7 @@ async function pollAdmin() {
       }
     } else { ADM = { speed: 1, cash: 0, xp: 0, all: false, items: null, ep: null }; EXC = {}; }
     // announcements pop up once for everyone
-    if (CFG.ann && +CFG.ann.t > (DATA.annSeen || 0)) { DATA.annSeen = +CFG.ann.t; save(); if (Date.now() - CFG.ann.t < 864e5) notice('ANNOUNCEMENT', '📣 Announcement', String(CFG.ann.text || '')); }
+    if (CFG.ann && +CFG.ann.t > (DATA.annSeen || 0)) { DATA.annSeen = +CFG.ann.t; save(); if (Date.now() - CFG.ann.t < 864e5 && forRiptide(CFG.ann.g)) notice('ANNOUNCEMENT', '📣 Announcement', String(CFG.ann.text || '')); }
     if (CFG.maint && LOBBY.code) leaveLobby();
     if (JSON.stringify([CFG, ADM, EXC, BANNED, cash(), DATA.skin]) !== before) { save(); refreshLabels(); if (state === 'menu') renderMaps(); if (open('garage')) renderSkins(); }
     // "online now" heartbeat for the admin panel

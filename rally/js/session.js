@@ -672,8 +672,10 @@
       // credits: the stage, style, then daily challenges and level-ups
       r.styleCr = Math.min(500, Math.round(r.style / 50));
       r.stageCr = this._payout(r);
+      this._eventMul(r);
       G.save.earn(r.stageCr + r.styleCr);
       r.prog = G.Progress.stageDone({
+        mul: r.eventMul || 1,
         endless: tr.endless, km: r.distance / 1000, medal: r.medal | 0, style: r.style, air: r.air, bestMult: r.bestMult, launch: r.launch,
         resets: this.resets, jumps: this.jumps, top: this.topSpeed, theme: tr.themeKey, newBest: !!r.newBest, hadBest: r.prevBest != null,
         cockpit: this.t > 5 && this.cockpitT / this.t > 0.85,
@@ -715,8 +717,10 @@
       if (pl.place === 1 && pl.field > 1) S.stats.mpWins = (S.stats.mpWins | 0) + 1;
       r.styleCr = Math.min(500, Math.round(r.style / 50));
       r.stageCr = G.MP.payout(pl.place, pl.field, tr.km);
+      this._eventMul(r);
       G.save.earn(r.stageCr + r.styleCr);
       r.prog = G.Progress.stageDone({
+        mul: r.eventMul || 1,
         endless: false, km: r.distance / 1000, medal: 0, style: r.style, air: r.air, bestMult: r.bestMult, launch: r.launch,
         resets: this.resets, jumps: this.jumps, top: this.topSpeed, theme: tr.themeKey, newBest: false, hadBest: false,
         cockpit: this.t > 5 && this.cockpitT / this.t > 0.85,
@@ -737,12 +741,26 @@
       if (G.NET) G.NET.pushProfile();
     }
 
+    // admin event: credits and XP multiplied (set in the admin panel)
+    _eventMul(r) {
+      const m = G.NET ? G.NET.eventMul() : 1;
+      if (m <= 1) return;
+      r.eventMul = m;
+      r.stageCr = Math.round(r.stageCr * m);
+      r.styleCr = Math.round(r.styleCr * m);
+    }
+
     _payout(r) {
       const km = r.distance / 1000;
       if (r.endless) return Math.round(45 * km);
       let c = 60 * Math.min(km, this.track.km) * [1, 1.25, 1.5, 2][r.medal];
       if (r.newBest && r.prevBest) c *= 1.3;
       if (this.cfg.mode === 'daily') c *= 1.5;
+      // the admin's featured stage pays half as much again
+      if (this.cfg.mode === 'featured' && G.NET && this.cfg.featured === G.NET.featured()) {
+        c *= 1.5;
+        r.featBonus = true;
+      }
       // first time earning each medal on a stage
       const b = G.save.data.bests[this.key];
       const seen = (G.save.data.medalPaid = G.save.data.medalPaid || {});

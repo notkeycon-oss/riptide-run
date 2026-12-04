@@ -15,6 +15,7 @@
   const ORD = (n) => n + (n % 10 === 1 && n !== 11 ? 'ST' : n % 10 === 2 && n !== 12 ? 'ND' : n % 10 === 3 && n !== 13 ? 'RD' : 'TH');
   const PLACE_CR = [0, 450, 300, 200, 140, 100, 80, 60, 50];
   const HEX = /^#[0-9a-f]{6}$/i;
+  const MAINT = 'Online play is down for maintenance. Try again a bit later. Solo stages still work.';
 
   // only plain colours, a known pattern and a small number come from other players
   function cleanLivery(lv, carId) {
@@ -253,18 +254,29 @@
         this.render();
       } else {
         $('fCode').value = '';
-        try {
-          if ((await this.api('cfg/maint')) === true) this.err('Online play is down for maintenance. Try again a bit later.', 'fErr');
-        } catch (e) {
-          /* offline: the buttons will say so */
-        }
+        if (G.NET.maint) this.err(MAINT, 'fErr');
       }
+    },
+    // the admin turned on maintenance mode: leave the lobby (and the race)
+    async maintKick() {
+      if (!this.code) return;
+      const inRace = G.App.session && G.App.session.cfg && G.App.session.cfg.mode === 'mp';
+      await this.leave();
+      const show = () => {
+        G.UI.show('friends');
+        $('fHome').classList.remove('hidden');
+        $('fRoom').classList.add('hidden');
+        this.err(MAINT, 'fErr');
+      };
+      if (inRace) G.App.quitToMenu(show);
+      else if (G.UI.current === 'friends' || G.UI.current === 'mpres') show();
     },
     me() {
       const id = G.save.data.car;
       return { n: G.NET.me().name, c: id, lv: G.UI.livery(id), pi: G.perfIndex(G.carById(id), G.save.ups(id)), r: false, j: SV };
     },
     async create() {
+      if (G.NET.maint) return this.err(MAINT, 'fErr');
       if (this.joining) return;
       this.joining = true;
       this.err('Creating…', 'fErr');
@@ -286,6 +298,7 @@
     },
     async join(raw) {
       const code = String(raw || '').trim().toUpperCase().replace(/^R-/, '');
+      if (G.NET.maint) return this.err(MAINT, 'fErr');
       if (!/^[A-Z]{4}$/.test(code)) return this.err('Lobby codes are 4 letters.', 'fErr');
       if (this.joining) return;
       this.joining = true;
