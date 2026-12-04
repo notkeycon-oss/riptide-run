@@ -334,3 +334,55 @@ body.touch #styleLbl{font-size:13px;height:16px}body.touch #style .sbr{width:130
 .rline b{color:var(--ink)}
 .rline.rgood b{color:var(--good)}
 @media (max-height:500px){#photoBar{gap:6px;padding:6px 10px;bottom:8px;flex-wrap:nowrap}.ptag{display:none}#photoBar .go{font-size:16px;padding:5px 16px}#photoBar .sec{font-size:13px;padding:5px 12px;letter-spacing:1px}.pfov{font-size:12px}.pfov input{width:80px}}
+/* ---------- play with friends ---------- */
+.mb.friends{background:linear-gradient(90deg,rgba(61,220,132,.2),rgba(31,111,214,.14));border-color:rgba(61,220,132,.55)}
+.fhome{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 6px;text-align:left}
+.fbox{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.fbox b{font-size:20px;letter-spacing:2px;font-style:italic}.fbox span{color:var(--dim);font-size:16px}
+.fbox button.go{font-size:22px;padding:8px 28px;margin-top:auto}
+#fCode{width:120px;font-size:26px;letter-spacing:6px;text-transform:uppercase;text-align:center;font-weight:800}
+.ferr{min-height:22px;color:var(--bad);font-weight:700;margin-top:6px}
+.fcode{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.fcode span{font-size:15px;letter-spacing:4px;color:var(--dim);font-weight:800}
+.fcode b{font-size:52px;letter-spacing:12px;font-weight:800;font-style:italic;color:var(--accent);line-height:1}
+.fcode button{margin:0;padding:4px 14px;font-size:15px}
+.fgrid{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;text-align:left}
+.fpl{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:5px;font-size:17px}
+.fpl.me{background:rgba(255,194,26,.13)}
+.fpl.empty{color:var(--dim);font-size:15px;justify-content:center;background:none;border:1px dashed var(--line)}
+.fpl .dot,.mpr .dot{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+.fpl .nm{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpl .nm small{color:var(--dim);font-weight:600}
+.fpl .car{color:var(--dim);font-size:14px;white-space:nowrap}
+.fpl i{font-style:normal;font-size:12px;font-weight:800;letter-spacing:2px;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.1);color:var(--dim)}
+.fpl i.ok{background:var(--good);color:#06240f}
+.fgh{font-size:13px;font-weight:800;letter-spacing:3px;color:var(--accent);margin:10px 0 5px}
+.fmaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.fmaps button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line);margin:0}
+.fmaps button b{font-size:16px;letter-spacing:.5px}.fmaps button small{font-size:13px;color:var(--dim)}
+.fmaps button.on{border-color:var(--accent);background:rgba(255,194,26,.16)}
+#frQ{width:150px;text-transform:uppercase}
+.fsum{display:flex;flex-direction:column;gap:6px}
+.fsum div{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05)}
+.fsum span{color:var(--dim);font-size:14px;letter-spacing:2px;font-weight:800}.fsum b{font-size:17px;text-align:right}
+.finfo{color:var(--dim);font-size:16px;margin-top:10px}.finfo b{color:var(--ink)}
+#frReady.on{background:linear-gradient(90deg,var(--good),#2bbf6e)}
+@media (max-width:760px){.fhome,.fgrid{grid-template-columns:1fr}.fcode b{font-size:40px}}
+@media (max-height:500px){.fcode b{font-size:36px;letter-spacing:8px}.fpl{padding:4px 8px;font-size:15px}.fmaps button{padding:4px 8px}.fmaps button b{font-size:14px}.fmaps button small{font-size:11px}}
+/* standings during a lobby race */
+#mpStand{top:128px;left:16px;width:230px;pointer-events:none}
+#mpStand .mph{display:flex;align-items:baseline;gap:4px;font-style:italic;font-weight:800;margin-bottom:4px}
+#mpStand .mph b{font-size:44px;line-height:1;color:var(--accent)}#mpStand .mph span{font-size:18px;letter-spacing:1px}
+.mpr{display:flex;align-items:center;gap:7px;padding:3px 8px;border-radius:8px;background:rgba(8,12,18,.5);margin-bottom:3px;font-size:15px;font-weight:700}
+.mpr i{font-style:normal;color:var(--dim);width:16px;text-align:right;font-variant-numeric:tabular-nums}
+.mpr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mpr em{font-style:normal;color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mpr.me{background:rgba(255,194,26,.28)}.mpr.out{opacity:.5}
+body.touch #mpStand{top:232px;width:180px}body.touch .mpr{font-size:13px;padding:2px 6px}body.touch #mpStand .mph b{font-size:32px}
+@media (max-height:500px){#mpStand{top:108px;width:190px}.mpr{font-size:13px;padding:2px 6px;margin-bottom:2px}#mpStand .mph b{font-size:30px}body.touch #mpStand{top:118px;left:126px}}
+/* lobby race results */
+.mrlist .mpr{font-size:18px;padding:8px 12px;margin-bottom:5px;background:rgba(255,255,255,.06)}
+.mrlist .mpr i{width:38px;text-align:left}
+.mrlist .mpr .nm small{display:block;font-size:13px;color:var(--dim);font-weight:600}
+.mrlist .mpr em{font-size:17px;color:var(--ink)}
+@media (max-height:500px){body.touch #mpStand{width:150px}body.touch .mpr{font-size:12px;padding:1px 5px;gap:5px}body.touch .mpr em{font-size:11px}body.touch #mpStand .mph b{font-size:26px}body.touch #mpStand .mph span{font-size:14px}}

@@ -34,6 +34,7 @@
   <div id="toast" class="hud"></div>
   <div id="wrong" class="hud">WRONG WAY</div>
   <div id="fps" class="hud hidden"></div>
+  <div id="mpStand" class="hud hidden"></div>
   <div id="style" class="hud"><div id="styleLbl"></div><div class="spr"><span id="stylePts"></span><span id="styleMult"></span></div><div class="sbr"><u id="styleBar"></u></div><div id="styleTot"></div><div id="stylePop"></div></div>
   <div id="hudBtns">
     <button id="bPause" title="Pause (Esc)">II</button>
@@ -95,6 +96,7 @@
     <div class="acct" id="acct"></div>
     <div class="mbtns">
       <button class="mb main" data-go="stages"><b>FEATURED STAGES</b><small>Nine hand-picked stages · earn stars</small></button>
+      <button class="mb friends" data-go="friends"><b>🏁 PLAY WITH FRIENDS</b><small id="friendsSub">Race up to 8 friends live</small></button>
       <button class="mb" data-go="custom"><b>QUICK STAGE</b><small>Build your own stage from a seed</small></button>
       <button class="mb" data-go="event"><b>RALLY EVENT</b><small>Three stages · damage carries over</small></button>
       <button class="mb" data-go="daily"><b>DAILY STAGE</b><small id="dailySub">Same stage for everyone today</small></button>
@@ -126,6 +128,60 @@
     <div class="row">
       <button class="sec" data-go="menu">BACK</button>
       <button class="go" id="stageGo">START STAGE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PLAY WITH FRIENDS ================= -->
+<div id="friends" class="panel hidden">
+  <div class="card wide">
+    <div id="fHome">
+      <h2>PLAY WITH FRIENDS</h2>
+      <div class="sub">Make a lobby and send your friends the code, or type theirs in. Up to 8 racers.</div>
+      <div class="fhome">
+        <div class="fbox"><b>HOST A RACE</b><span>You pick the stage and whether cars can bump each other.</span><button class="go" id="fCreate">CREATE LOBBY</button></div>
+        <div class="fbox"><b>JOIN A FRIEND</b><span>Type the 4-letter code your friend sent you.</span><div class="row"><input id="fCode" type="text" maxlength="4" placeholder="ABCD" spellcheck="false" autocomplete="off"><button class="go" id="fJoin">JOIN</button></div></div>
+      </div>
+      <div class="ferr" id="fErr"></div>
+      <div class="row"><button class="sec" data-go="menu">BACK</button></div>
+    </div>
+    <div id="fRoom" class="hidden">
+      <div class="fcode"><span>LOBBY CODE</span><b id="frCode">----</b><button class="sec" id="frCopy">COPY</button></div>
+      <div class="fgrid">
+        <div class="fcol"><div class="ghead">RACERS</div><div id="frPlayers"></div><div class="carline" id="carline4"></div></div>
+        <div class="fcol"><div class="ghead">RACE SETUP</div><div id="frSetup"></div></div>
+      </div>
+      <div class="finfo" id="frInfo"></div>
+      <div class="ferr" id="frErr"></div>
+      <div class="row">
+        <button class="sec" data-go="menu">MENU</button>
+        <button class="sec" id="frLeave">LEAVE LOBBY</button>
+        <button class="go" id="frReady">READY</button>
+        <button class="go" id="frStart">START RACE</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= LOBBY RACE RESULTS ================= -->
+<div id="mpres" class="panel hidden">
+  <div class="card wide">
+    <div class="resgrid">
+      <div class="resL">
+        <div class="lbl" id="mrTitle"></div>
+        <div class="restime" id="mrHead"></div>
+        <div class="sub" id="mrSub"></div>
+        <div id="mrProg"></div>
+        <div id="mrStats" class="stats"></div>
+      </div>
+      <div class="resR">
+        <div class="ghd"><div class="ghead">RACE RESULTS</div></div>
+        <div id="mrList" class="mrlist"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="sec" id="mrLeave">LEAVE LOBBY</button>
+      <button class="go" id="mrBack">BACK TO LOBBY</button>
     </div>
   </div>
 </div>
@@ -228,6 +284,7 @@
       <div><b>CRESTS &amp; JUMPS</b><span>Lift off before big jumps and land straight. Landing sideways hurts.</span></div>
       <div><b>SURFACES</b><span>Gravel slides, tarmac grips, snow and ice barely hold. Rain cuts grip a lot on tarmac.</span></div>
       <div><b>GAMEPAD</b><span>RT throttle · LT brake · A handbrake · Y reset · X camera · LB / RB gears · START pause</span></div>
+      <div><b>PLAY WITH FRIENDS</b><span>Sign in, create a lobby and send your friends the 4-letter code (up to 8 racers). With collisions ON you race side by side on extra-wide stages and can bump each other. With collisions OFF the cars are see-through and any stage works, even a quick-stage code. Esc opens a menu but the race keeps going.</span></div>
       <div><b>STYLE &amp; LEVELS</b><span>Drifts, jumps and a perfect launch (hit the gas just before GO) build a style combo. Chain moves for up to ×5. Crashing loses it. Style pays credits and XP, and XP raises your driver level.</span></div>
       <div><b>PHOTO MODE</b><span>Pause and press PHOTO MODE. Drag to orbit, scroll or pinch to zoom, pick a filter and save the picture.</span></div>
       <div><b>DRIVING TIP</b><span>Brake in a straight line, turn in, then feed the throttle. Weight moves with you: lift to turn in harder.</span></div>
@@ -297,6 +354,7 @@
 <script src="js/style.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/heli.js"></script>
+<script src="js/mp.js"></script>
 <script src="js/session.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>

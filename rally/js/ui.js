@@ -2,7 +2,7 @@
 (function () {
   const G = window.G;
   const $ = (id) => document.getElementById(id);
-  const PANELS = ['loading', 'menu', 'stages', 'custom', 'event', 'garage', 'settings', 'help', 'pause', 'results', 'login', 'boards'];
+  const PANELS = ['loading', 'menu', 'stages', 'custom', 'event', 'garage', 'settings', 'help', 'pause', 'results', 'login', 'boards', 'friends', 'mpres'];
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const THEME_BG = { forest: 'linear-gradient(135deg,#2f6b34,#8aa86a)', canyon: 'linear-gradient(135deg,#a2502a,#e3a15f)', alpine: 'linear-gradient(135deg,#7a95b8,#eef3f8)', coast: 'linear-gradient(135deg,#1f5f86,#7cae5a)' };
   const TIME_ICON = { morning: '🌅', noon: '☀️', sunset: '🌇', night: '🌙' };
@@ -43,6 +43,7 @@
           if (go === 'back') this.show(this.backTo);
           else if (go === 'daily') this.startDaily();
           else if (go === 'endless') this.startEndless();
+          else if (go === 'friends') G.MP.open();
           else this.open(go);
         }),
       );
@@ -97,7 +98,39 @@
       $('pSettings').onclick = () => { this.backTo = 'pause'; this.open('settings'); };
       $('pPhoto').onclick = () => this.app.photoStart();
       $('pHelp').onclick = () => { this.backTo = 'pause'; this.show('help'); };
-      $('pQuit').onclick = () => this.app.quitToMenu();
+      $('pQuit').onclick = () => {
+        const s = this.app.session;
+        if (s && s.cfg.mode === 'mp') {
+          this.app.mpMenu = false;
+          G.MP.leaveRace();
+        } else this.app.quitToMenu();
+      };
+      // play with friends
+      $('fCreate').onclick = () => G.MP.create();
+      $('fJoin').onclick = () => G.MP.join($('fCode').value);
+      $('fCode').addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') G.MP.join($('fCode').value);
+      });
+      $('fCode').addEventListener('input', () => {
+        $('fCode').value = $('fCode').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      });
+      $('frLeave').onclick = async () => {
+        await G.MP.leave();
+        this.open('menu');
+      };
+      $('frReady').onclick = () => G.MP.toggleReady();
+      $('frStart').onclick = () => G.MP.hostStart();
+      $('frCopy').onclick = () => {
+        const code = G.MP.code || '';
+        const done = () => { $('frCopy').textContent = 'COPIED ✓'; setTimeout(() => ($('frCopy').textContent = 'COPY'), 1500); };
+        if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, () => {});
+      };
+      $('mrBack').onclick = () => G.MP.backToRoom();
+      $('mrLeave').onclick = async () => {
+        await G.MP.leave();
+        this.app.quitToMenu();
+      };
       // results
       $('resMenu').onclick = () => this.app.quitToMenu();
       $('resRetry').onclick = () => this.app.restart();
@@ -158,6 +191,7 @@
       if (id === 'event') this.renderEventSetup();
       if (id === 'garage') this.renderGarage();
       if (id === 'boards') this.renderBoards();
+      if (id === 'friends') return G.MP.open();
       if (id === 'login') {
         $('lname').value = G.NET.me() ? G.NET.me().name : '';
         $('lpin').value = '';
@@ -275,7 +309,7 @@
       $('acct').innerHTML = me
         ? `<span class="pill">👤 <b>${esc(me.name)}</b>${status}</span><button class="sec" id="mOut">SIGN OUT</button>${G.NET.banned ? '<span class="pill" style="color:#ff6b5e">⛔ BANNED FROM ONLINE</span>' : ''}`
         : `<button class="sec" id="mIn">SIGN IN</button><span style="color:var(--dim);font-size:15px">for world leaderboards and cloud saves</span>`;
-      if ($('mOut')) $('mOut').onclick = () => { G.NET.signOut(); this.renderMenu(); };
+      if ($('mOut')) $('mOut').onclick = async () => { if (G.MP.code) await G.MP.leave(); G.NET.signOut(); this.renderMenu(); };
       if ($('mIn')) $('mIn').onclick = () => this.open('login');
       $('profile').innerHTML = `<span class="pill cr"><b>${G.save.credits().toLocaleString()}</b> CR</span><span class="pill">★ <b>${stars}</b> / ${G.FEATURED.length * 3}</span><span class="pill"><b>${S.stats.km.toFixed(1)}</b> KM DRIVEN</span><span class="pill"><b>${S.stats.stages}</b> STAGES</span>`;
       const d = this.dailyStage();
@@ -284,6 +318,7 @@
       // driver level
       const li = G.Progress.levelInfo(S.xp | 0);
       $('lvl').innerHTML = `<span class="lv">LV ${li.level}</span><div class="xpb"><u style="width:${(li.frac * 100).toFixed(1)}%"></u></div><span class="xpt">${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP</span>`;
+      $('friendsSub').textContent = G.MP.code ? 'In lobby ' + G.MP.code + ' · tap to go back' : me ? 'Race up to 8 friends live · bump or ghost' : 'Sign in to race your friends live';
       this.renderChallenges();
     },
     renderChallenges() {
@@ -802,24 +837,26 @@
       } else $('resBoard').innerHTML = this._fieldHtml || '';
     },
     // XP bar, level-ups, style and daily challenges on the results screen
-    renderResProg(r) {
+    renderResProg(r, box, barId) {
+      box = box || 'resProg';
+      barId = barId || 'resXp';
       const P = r.prog;
       if (!P) {
-        $('resProg').innerHTML = '';
+        $(box).innerHTML = '';
         return;
       }
       const to = P.to, lvUp = P.levels.length > 0;
-      let h = `<div class="rxp"><span class="lv">LV ${to.level}</span><div class="xpb"><u id="resXp" style="width:${lvUp ? 0 : (P.from.frac * 100).toFixed(1)}%"></u></div><span class="xpt">+${P.xp.toLocaleString()} XP</span></div>`;
+      let h = `<div class="rxp"><span class="lv">LV ${to.level}</span><div class="xpb"><u id="${barId}" style="width:${lvUp ? 0 : (P.from.frac * 100).toFixed(1)}%"></u></div><span class="xpt">+${P.xp.toLocaleString()} XP</span></div>`;
       const parts = [];
       if (r.stageCr) parts.push(`stage <b>+${r.stageCr.toLocaleString()}</b>`);
       if (r.style > 0) parts.push(`style ${Math.round(r.style).toLocaleString()} pts${r.bestMult > 1 ? ' · best ×' + r.bestMult : ''} <b>+${r.styleCr.toLocaleString()}</b>`);
       if (parts.length) h += `<div class="rline">${parts.join(' · ')}</div>`;
       for (const l of P.levels) h += `<div class="rline rgood">LEVEL UP! <b>LV ${l.level}</b> · <b>+${l.cr.toLocaleString()} CR</b></div>`;
       for (const c of P.challenges) h += `<div class="rline rgood">✓ ${esc(c.text)} · <b>+${c.reward} CR</b></div>`;
-      $('resProg').innerHTML = h;
+      $(box).innerHTML = h;
       // fill the bar once the panel is on screen
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        const el = $('resXp');
+        const el = $(barId);
         if (el) el.style.width = (to.frac * 100).toFixed(1) + '%';
       }));
     },

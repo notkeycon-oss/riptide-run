@@ -34,6 +34,12 @@
       this.diff = G.DIFFICULTY[this.diffKey];
       this.km = o.km || 0;
       this.endless = !o.km;
+      // wide stages (play with friends, collisions on): a road about twice as wide, no hairpins
+      this.wide = !!o.wide;
+      this.wideK = this.wide ? 2.2 : 1;
+      // roads that pass near each other need more room between them when they are wide
+      this.clearFar = 34 + (this.wideK - 1) * 9;
+      this.clearNear = 17 + (this.wideK - 1) * 9;
       this.DS = DS;
       this.START = 70;
       this.length = this.endless ? 1e9 : this.km * 1000;
@@ -57,7 +63,7 @@
       this.seaDir = this.h;
       this.gid = 0;
       this.backtracks = 0;
-      this.hwCur = this.theme.widthHalf;
+      this.hwCur = this.theme.widthHalf * this.wideK;
       this.W = 40;
       this.maxGrade = this.themeKey === 'canyon' ? 0.13 : 0.115;
       this.seaLevel = this.theme.sea ? 0 : -1e9;
@@ -116,14 +122,15 @@
     }
 
     _check(kArr) {
-      const far2 = 34 * 34, near2 = 17 * 17;
+      const far2 = this.clearFar * this.clearFar, near2 = this.clearNear * this.clearNear;
+      const cr = Math.ceil(this.clearFar / CELL);
       const n2 = this.n2;
       const nx = [], nz = [];
       const ok = this._simulate(kArr, (j, x, z) => {
         const idx = n2 + j;
         const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
-        for (let a = -2; a <= 2; a++)
-          for (let b = -2; b <= 2; b++) {
+        for (let a = -cr; a <= cr; a++)
+          for (let b = -cr; b <= cr; b++) {
             const cell = this.grid.get(key(cx + a, cz + b));
             if (!cell) continue;
             for (let q = 0; q < cell.length; q++) {
@@ -192,6 +199,7 @@
       if (lastTurn && lastTurn.sev === 'hp' && last.kind === 'straight' && last.len < 60 && r() < 0.45) sev = 'hp';
       if (this.n2 * DS < this.START + 120 && (sev === 'hp' || sev === '1')) sev = '3';
       if (attempt > 8) sev = r.pick(['3', '4', '5']);
+      if (this.wide && (sev === 'hp' || sev === '1')) sev = '2';
       const tab = SEV[sev];
       let R = r.range(tab[0], tab[1]);
       let angle = (r.range(tab[2], tab[3]) * Math.PI) / 180;
@@ -355,10 +363,12 @@
       if (plan.kind === 'turn' && plan.sev === 'hp') hwTarget += 0.9;
       else if (plan.kind === 'turn' && plan.sev === '1') hwTarget += 0.4;
       let narrows = false;
-      if (plan.kind === 'straight' && plan.len > 60 && !plan.start && this.rand() < 0.1) {
+      // the narrows roll is always made, so a wide stage keeps the same random sequence shape
+      if (plan.kind === 'straight' && plan.len > 60 && !plan.start && this.rand() < 0.1 && !this.wide) {
         hwTarget -= 0.55;
         narrows = true;
       }
+      hwTarget *= this.wideK;
       for (let j = 0; j < kArr.length; j++) {
         this.h += kArr[j] * DS;
         this.x += Math.cos(this.h) * DS;
@@ -677,7 +687,7 @@
     }
 
     stageKey() {
-      return this.themeKey + '_' + this.seed + '_' + this.km + '_' + this.diffKey;
+      return this.themeKey + '_' + this.seed + '_' + this.km + '_' + this.diffKey + (this.wide ? '_w' : '');
     }
   }
 

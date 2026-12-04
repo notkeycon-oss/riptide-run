@@ -292,6 +292,18 @@
     { id: 'f9', name: 'Fogbound Forest', theme: 'forest', seed: 5150, km: 6, diff: 'brutal', time: 'noon', weather: 'fog' },
   ];
 
+  // Wide stages for racing friends with collisions on: the road is about twice as wide, with no hairpins.
+  G.WIDE_STAGES = [
+    { id: 'w1', name: 'Timber Boulevard', theme: 'forest', seed: 4242, km: 3, diff: 'flowing', time: 'morning', weather: 'clear', wide: true },
+    { id: 'w2', name: 'Mesa Motorway', theme: 'canyon', seed: 1717, km: 3, diff: 'flowing', time: 'noon', weather: 'clear', wide: true },
+    { id: 'w3', name: 'Glacier Highway', theme: 'alpine', seed: 5858, km: 3, diff: 'technical', time: 'noon', weather: 'clear', wide: true },
+    { id: 'w4', name: 'Harbour Dash', theme: 'coast', seed: 3131, km: 3, diff: 'flowing', time: 'sunset', weather: 'clear', wide: true },
+    { id: 'w5', name: 'Thunder Valley', theme: 'forest', seed: 9090, km: 4, diff: 'technical', time: 'sunset', weather: 'clear', wide: true },
+    { id: 'w6', name: 'Dust Devil Dash', theme: 'canyon', seed: 6262, km: 2, diff: 'flowing', time: 'sunset', weather: 'clear', wide: true },
+    { id: 'w7', name: 'Moonlight Mile', theme: 'alpine', seed: 7373, km: 3, diff: 'flowing', time: 'night', weather: 'clear', wide: true },
+    { id: 'w8', name: 'Storm Coast', theme: 'coast', seed: 2468, km: 4, diff: 'technical', time: 'noon', weather: 'rain', wide: true },
+  ];
+
   G.RIVALS = [
     'Eino Talvela', 'Marta Riquelme', 'Jonas Brekke', 'Lucie Ferrand', 'Kai Nyholm', 'Ines Barral', 'Tomas Hrubec',
     'Aiko Mori', 'Rafael Duarte', 'Sanna Ylönen', 'Owen Tremayne', 'Petra Novak', 'Liam Carrick', 'Nadia Volkova',
