@@ -245,6 +245,36 @@
       }
     },
 
+    // ----- event settings and announcements from the admin panel (shared with Riptide Run) -----
+    // cfg.eg and cfg.ann.g say which game they're for: 'both' (or missing), 'riptide' or 'rally'.
+    cfg: {},
+    async pollCfg() {
+      try {
+        const c = await this.api('cfg');
+        this.cfg = c && typeof c === 'object' ? c : {};
+      } catch (e) {
+        /* offline: keep the last settings */
+      }
+      return this.cfg;
+    },
+    forRally(g) {
+      return !g || g === 'both' || g === 'rally';
+    },
+    eventMsg() {
+      return this.forRally(this.cfg.eg) && typeof this.cfg.msg === 'string' ? this.cfg.msg.slice(0, 120) : '';
+    },
+    eventMul() {
+      return this.forRally(this.cfg.eg) ? G.clamp(Math.round(+this.cfg.payMul || 1), 1, 5) : 1;
+    },
+    // the featured stage the admin picked: pays x1.5 credits
+    featured() {
+      const f = this.cfg.gfeat;
+      return typeof f === 'string' && G.FEATURED.some((x) => x.id === f) ? f : '';
+    },
+    get maint() {
+      return !!this.cfg.maint;
+    },
+
     // ----- admin gifts, resets and bans (set from the Riptide Run admin panel) -----
     async pollAdmin() {
       if (!this.signedIn()) return null;
@@ -302,7 +332,7 @@
     },
     // returns {rank, improved} or null
     async submit(stageKey, entry, ghost) {
-      if (!this.signedIn() || this.banned) return null;
+      if (!this.signedIn() || this.banned || this.maint) return null;
       const uid = this.me().id;
       const path = `${ROOT}/lb/${stageKey}/${uid}`;
       let cur = null;

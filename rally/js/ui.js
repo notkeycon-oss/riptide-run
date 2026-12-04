@@ -318,6 +318,15 @@
       // driver level
       const li = G.Progress.levelInfo(S.xp | 0);
       $('lvl').innerHTML = `<span class="lv">LV ${li.level}</span><div class="xpb"><u style="width:${(li.frac * 100).toFixed(1)}%"></u></div><span class="xpt">${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP</span>`;
+      // admin event settings (shared with Riptide Run)
+      const N = G.NET, ev = [];
+      const msg = N.eventMsg(), mul = N.eventMul(), feat = G.FEATURED.find((f) => f.id === N.featured());
+      if (msg) ev.push(`<div class="evm">📣 ${esc(msg)}</div>`);
+      if (mul > 1) ev.push(`<div class="evx">🎉 EVENT: ×${mul} credits &amp; XP on every stage!</div>`);
+      if (feat) ev.push(`<div class="evf">⭐ Featured stage: <b>${esc(feat.name)}</b> pays ×1.5</div>`);
+      if (N.maint) ev.push('<div class="evw">🛠 Online play is down for maintenance. Leaderboards and lobbies are off for now.</div>');
+      $('evbar').innerHTML = ev.join('');
+      $('evbar').classList.toggle('hidden', !ev.length);
       $('friendsSub').textContent = G.MP.code ? 'In lobby ' + G.MP.code + ' · tap to go back' : me ? 'Race up to 8 friends live · bump or ghost' : 'Sign in to race your friends live';
       this.renderChallenges();
     },
@@ -350,7 +359,7 @@
         el.className = 'st' + (this.sel.featured === f.id ? ' sel' : '');
         el.style.setProperty('--bg', THEME_BG[f.theme]);
         const stars = [1, 2, 3].map((i) => `<i class="${medal >= i ? ['', 'b', 's', 'g'][medal] : ''}">★</i>`).join('');
-        el.innerHTML = `<span class="tag">${G.THEMES[f.theme].name.toUpperCase()}</span><div class="nm">${f.name}</div>
+        el.innerHTML = `<span class="tag">${G.THEMES[f.theme].name.toUpperCase()}</span>${f.id === G.NET.featured() ? '<span class="tag ftag">⭐ FEATURED ×1.5</span>' : ''}<div class="nm">${f.name}</div>
           <div class="ds">${f.km} km · ${G.DIFFICULTY[f.diff].name} · ${TIME_ICON[f.time]} ${WEATHER_ICON[f.weather]}</div>
           <div class="stars">${stars}</div>
           <div class="tm">${b ? 'Best <b>' + G.fmtTime(b.t) + '</b>' : 'Not driven yet'}</div><div class="wr" data-wr="${this.trackKey(st)}"></div>`;
@@ -850,6 +859,8 @@
       const parts = [];
       if (r.stageCr) parts.push(`stage <b>+${r.stageCr.toLocaleString()}</b>`);
       if (r.style > 0) parts.push(`style ${Math.round(r.style).toLocaleString()} pts${r.bestMult > 1 ? ' · best ×' + r.bestMult : ''} <b>+${r.styleCr.toLocaleString()}</b>`);
+      if (r.featBonus) parts.push('featured stage <b>×1.5</b>');
+      if (r.eventMul > 1) parts.push(`🎉 event <b>×${r.eventMul}</b> credits &amp; XP`);
       if (parts.length) h += `<div class="rline">${parts.join(' · ')}</div>`;
       for (const l of P.levels) h += `<div class="rline rgood">LEVEL UP! <b>LV ${l.level}</b> · <b>+${l.cr.toLocaleString()} CR</b></div>`;
       for (const c of P.challenges) h += `<div class="rline rgood">✓ ${esc(c.text)} · <b>+${c.reward} CR</b></div>`;

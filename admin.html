@@ -95,14 +95,17 @@ tr.sus td{background:rgba(255,90,95,.1)}
       <div class="card">
         <h2 style="margin-top:0">📣 POP-UP ANNOUNCEMENT</h2>
         <p class="msg">Shows a pop-up once for every racer who opens the game in the next 24 hours.</p>
+        <div><b>Show it in</b><div class="row" id="annGame" style="margin:6px 0 10px"></div></div>
         <div class="row"><input id="annText" maxlength="200" placeholder="e.g. New map tonight at 8pm!" style="flex:1;min-width:220px"><button class="go" id="annSend">SEND</button></div>
       </div>
       <div class="card">
         <h2 style="margin-top:0">EVENT SETTINGS</h2>
-        <div><b>Main-menu message</b><input id="cfgMsg" maxlength="120" placeholder="e.g. Double money all weekend!" style="width:100%;margin-top:6px"></div>
-        <div style="margin-top:12px"><b>Money &amp; mastery multiplier</b><div class="row" id="cfgMul" style="margin-top:6px"></div></div>
-        <div style="margin-top:12px"><b>Featured map (pays ×1.5)</b><div style="margin-top:6px"><select id="cfgFeat"></select></div></div>
-        <div style="margin-top:12px"><b>Maintenance mode</b><div class="row" style="margin-top:6px"><label class="row msg" style="margin:0"><input type="checkbox" id="cfgMaint"> Turn off online play for everyone (lobbies, leaderboards, map publishing)</label></div></div>
+        <div><b>Message and multiplier apply to</b><div class="row" id="cfgGame" style="margin-top:6px"></div></div>
+        <div style="margin-top:12px"><b>Main-menu message</b><input id="cfgMsg" maxlength="120" placeholder="e.g. Double money all weekend!" style="width:100%;margin-top:6px"></div>
+        <div style="margin-top:12px"><b>Money &amp; mastery multiplier</b> <span class="msg">(Go Fast Rally: credits &amp; XP)</span><div class="row" id="cfgMul" style="margin-top:6px"></div></div>
+        <div style="margin-top:12px"><b>Riptide Run featured map (pays ×1.25)</b><div style="margin-top:6px"><select id="cfgFeat"></select></div></div>
+        <div style="margin-top:12px"><b>🏁 Go Fast Rally featured stage (pays ×1.5 credits)</b><div style="margin-top:6px"><select id="cfgGFeat"></select></div></div>
+        <div style="margin-top:12px"><b>Maintenance mode</b><div class="row" style="margin-top:6px"><label class="row msg" style="margin:0"><input type="checkbox" id="cfgMaint"> Turn off online play for everyone in both games (lobbies, leaderboards, map publishing)</label></div></div>
         <div class="row" style="margin-top:14px"><button class="go" id="cfgSave">SAVE EVENT SETTINGS</button><button id="cfgClear">CLEAR ALL</button></div>
         <p class="msg">Racers pick these up within about 10 seconds.</p>
       </div>
@@ -483,17 +486,25 @@ function bind(scope, only) {
   q('unban').forEach(b => b.onclick = async () => { const id = only[0]; await db('bans/' + id, 'DELETE'); log(`Unbanned ${pname(id)}`); await loadAll(); say('Unbanned ' + pname(id) + '.'); });
 }
 // ---- events ----
-let cfgMul = 1, CFG = {};
+let cfgMul = 1, CFG = {}, cfgGame = 'both', annGame = 'both';
+// which game an event or announcement is for: 'both', 'riptide' or 'rally' (Go Fast Rally)
+const GAMES = [['both', 'BOTH GAMES'], ['riptide', '🌊 RIPTIDE RUN'], ['rally', '🏁 GO FAST RALLY']];
+const gameName = g => ({ riptide: 'Riptide Run only', rally: 'Go Fast Rally only' })[g] || 'both games';
+function renderGames(box, cur, set) { $(box).innerHTML = GAMES.map(([k, n]) => `<button data-g="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join(''); $(box).querySelectorAll('button').forEach(b => b.onclick = () => { set(b.dataset.g); renderGames(box, b.dataset.g, set); }); }
 async function loadCfg() {
   CFG = (await db('cfg')) || {};
   $('cfgMsg').value = CFG.msg || ''; cfgMul = +CFG.payMul || 1; $('cfgMaint').checked = !!CFG.maint;
   $('cfgFeat').innerHTML = '<option value="">Automatic (changes daily)</option>' + MAPS.map(([id, n]) => `<option value="${id}">${n}</option>`).join(''); $('cfgFeat').value = CFG.feat || '';
+  $('cfgGFeat').innerHTML = '<option value="">None</option>' + GFR_STAGES.map(([, n], i) => `<option value="f${i + 1}">${esc(n)}</option>`).join(''); $('cfgGFeat').value = CFG.gfeat || '';
+  cfgGame = ['riptide', 'rally'].includes(CFG.eg) ? CFG.eg : 'both';
+  renderGames('cfgGame', cfgGame, g => { cfgGame = g; });
+  renderGames('annGame', annGame, g => { annGame = g; });
   renderMul();
 }
 function renderMul() { $('cfgMul').innerHTML = [1, 2, 3, 5].map(m => `<button data-m="${m}" class="${m === cfgMul ? 'on' : ''}">${m === 1 ? 'NORMAL' : '×' + m}</button>`).join(''); $('cfgMul').querySelectorAll('button').forEach(b => b.onclick = () => { cfgMul = +b.dataset.m; renderMul(); }); }
-$('cfgSave').onclick = async () => { const n = { msg: $('cfgMsg').value.trim(), payMul: cfgMul, feat: $('cfgFeat').value, maint: $('cfgMaint').checked, ann: CFG.ann || null }; await db('cfg', 'PUT', n); CFG = n; log(`Event settings: message "${n.msg}", ×${n.payMul}, featured ${n.feat || 'auto'}, maintenance ${n.maint ? 'ON' : 'off'}`); say('Event settings saved.'); };
+$('cfgSave').onclick = async () => { const n = { msg: $('cfgMsg').value.trim(), payMul: cfgMul, eg: cfgGame, feat: $('cfgFeat').value, gfeat: $('cfgGFeat').value, maint: $('cfgMaint').checked, ann: CFG.ann || null }; await db('cfg', 'PUT', n); CFG = n; log(`Event settings (${gameName(n.eg)}): message "${n.msg}", ×${n.payMul}, Riptide featured ${n.feat || 'auto'}, Rally featured ${n.gfeat ? $('cfgGFeat').selectedOptions[0].textContent : 'none'}, maintenance ${n.maint ? 'ON' : 'off'}`); say('Event settings saved.'); };
 $('cfgClear').onclick = async () => { if (!confirm('Clear the message, multiplier, featured map and maintenance mode?')) return; await db('cfg', 'DELETE'); log('Cleared event settings'); loadCfg(); say('Event settings cleared.'); };
-$('annSend').onclick = async () => { const t = $('annText').value.trim(); if (!t) return say('Type the announcement first.', false); CFG.ann = { t: Date.now(), text: t }; await db('cfg/ann', 'PUT', CFG.ann); log(`Announcement: "${t}"`); $('annText').value = ''; say('Announcement sent.'); };
+$('annSend').onclick = async () => { const t = $('annText').value.trim(); if (!t) return say('Type the announcement first.', false); CFG.ann = { t: Date.now(), text: t, g: annGame }; await db('cfg/ann', 'PUT', CFG.ann); log(`Announcement (${gameName(annGame)}): "${t}"`); $('annText').value = ''; say('Announcement sent to ' + gameName(annGame) + '.'); };
 // ---- maps & lobbies ----
 const CHATS = MAPS.map(m => [m[0], m[1]]).concat([['custom', 'Custom maps']]);
 async function loadChat() {

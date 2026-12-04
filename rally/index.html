@@ -91,6 +91,7 @@
   <div class="card menucard">
     <h1 class="logo">GO FAST<br><span>RALLY</span></h1>
     <div class="sub">Realistic handling. Procedural mountain stages. Your co-driver calls every turn.</div>
+    <div class="evbar hidden" id="evbar"></div>
     <div class="profile" id="profile"></div>
     <div class="lvl" id="lvl"></div>
     <div class="acct" id="acct"></div>
@@ -129,6 +130,16 @@
       <button class="sec" data-go="menu">BACK</button>
       <button class="go" id="stageGo">START STAGE</button>
     </div>
+  </div>
+</div>
+
+<!-- ================= ANNOUNCEMENT POP-UP (from the admin panel) ================= -->
+<div id="notice" class="hidden">
+  <div class="card">
+    <div class="nk" id="ntKind">ANNOUNCEMENT</div>
+    <h2 id="ntTitle">📣 Announcement</h2>
+    <p id="ntText"></p>
+    <button class="go" id="ntOk">OK</button>
   </div>
 </div>
 
