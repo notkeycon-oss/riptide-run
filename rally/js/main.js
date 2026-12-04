@@ -49,11 +49,13 @@
       };
       window.addEventListener('pointerdown', unlock);
       window.addEventListener('keydown', unlock);
+      // lobby races never pause: the others keep racing
+      const soloRun = () => this.state === 'race' && this.session && this.session.state === 'run' && this.session.cfg.mode !== 'mp';
       window.addEventListener('blur', () => {
-        if (this.state === 'race' && this.session && this.session.state === 'run') this.pause();
+        if (soloRun()) this.pause();
       });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && this.state === 'race' && this.session && this.session.state === 'run') this.pause();
+        if (document.hidden && soloRun()) this.pause();
       });
       this.last = performance.now();
       this.frameAvg = 16;
@@ -206,13 +208,16 @@
       this.hud.fps(G.save.data.settings.fps, '');
       this.rig.mode = G.save.data.settings.camera || 0;
       G.input.clear();
-      if (quick || G.save.data.settings.intro === false) s.start();
+      this.mpMenu = false;
+      // lobby race: wait on the grid until the host's lights start
+      if (cfg.mode === 'mp') G.MP.loaded(s);
+      else if (quick || G.save.data.settings.intro === false) s.start();
       else s.intro();
     },
 
     restart() {
       if (!this.lastCfg) return;
-      if (this.lastCfg.mode === 'event') return;
+      if (this.lastCfg.mode === 'event' || this.lastCfg.mode === 'mp') return;
       this.startStage(this.lastCfg, true);
     },
 
@@ -228,26 +233,35 @@
     },
 
     pause() {
-      if (this.state !== 'race' || !this.session || this.paused) return;
+      if (this.state !== 'race' || !this.session || this.paused || this.mpMenu) return;
       if (this.session.state === 'replay') return;
-      this.paused = true;
-      G.audio.duck(true);
-      G.audio.hush();
-      const s = this.session;
-      document.getElementById('pauseInfo').textContent = (s.cfg.stage.name || '') + ' · ' + G.fmtTime(s.t + s.pen);
-      document.getElementById('pRestart').classList.toggle('hidden', s.cfg.mode === 'event');
+      const s = this.session, mp = s.cfg.mode === 'mp';
+      if (mp) {
+        // a lobby race keeps going behind the menu
+        if (UI.current === 'mpres') return;
+        this.mpMenu = true;
+      } else {
+        this.paused = true;
+        G.audio.duck(true);
+        G.audio.hush();
+      }
+      document.getElementById('pauseInfo').textContent = mp ? 'The race keeps going while this menu is open.' : (s.cfg.stage.name || '') + ' · ' + G.fmtTime(s.t + s.pen);
+      document.getElementById('pRestart').classList.toggle('hidden', s.cfg.mode === 'event' || mp);
+      document.getElementById('pPhoto').classList.toggle('hidden', mp);
+      document.getElementById('pQuit').textContent = mp ? 'LEAVE RACE' : 'QUIT TO MENU';
       UI.backTo = 'pause';
       UI.show('pause');
     },
     resume() {
       this.paused = false;
+      this.mpMenu = false;
       G.audio.duck(false);
       UI.hideAll();
       G.input.clear();
       this.last = performance.now();
     },
     togglePause() {
-      if (this.paused) this.resume();
+      if (this.paused || this.mpMenu) this.resume();
       else this.pause();
     },
 
@@ -305,7 +319,7 @@
     },
     photoStart() {
       const s = this.session;
-      if (!s || this.photo) return;
+      if (!s || this.photo || s.cfg.mode === 'mp') return;
       const cam = this.camera;
       const c = s.ph.pos;
       const target = new THREE.Vector3(c.x, c.y + 0.5, c.z);
@@ -399,6 +413,7 @@
     },
 
     onStageDone(r) {
+      if (r.mp) return G.MP.showResults(r);
       UI.showResults(r);
     },
     watchReplay() {
@@ -436,10 +451,10 @@
       } else if (this.state === 'race' && this.session) {
         if (inp.take('pause')) {
           if (this.session.state === 'replay') this.exitReplay();
-          else if (UI.current === 'results') { /* ignore */ }
+          else if (UI.current === 'results' || UI.current === 'mpres') { /* ignore */ }
           else this.togglePause();
         }
-        if (inp.take('restart') && !this.paused && this.lastCfg && this.lastCfg.mode !== 'event' && this.session.state !== 'replay') {
+        if (inp.take('restart') && !this.paused && this.lastCfg && this.lastCfg.mode !== 'event' && this.lastCfg.mode !== 'mp' && this.session.state !== 'replay') {
           this.restart();
           return;
         }

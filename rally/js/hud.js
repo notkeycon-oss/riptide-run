@@ -195,7 +195,7 @@
       if (on) this.t.fps.textContent = v;
     }
 
-    minimap(track, ph, sNow, ghostPos) {
+    minimap(track, ph, sNow, ghostPos, others) {
       const c = this.mctx, W = this.mini.width, H = this.mini.height;
       c.clearRect(0, 0, W, H);
       const scale = 0.24;
@@ -258,6 +258,19 @@
         c.beginPath();
         c.arc(x, y, 4.5, 0, Math.PI * 2);
         c.fill();
+      }
+      // other racers in a lobby race
+      if (others) {
+        c.strokeStyle = '#000';
+        c.lineWidth = 1.5;
+        for (const o of others) {
+          const [x, y] = tf(o.x, o.z);
+          c.fillStyle = o.c || '#ffffff';
+          c.beginPath();
+          c.arc(x, y, 5, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
       }
       c.restore();
       // car arrow

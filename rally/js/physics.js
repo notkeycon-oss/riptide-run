@@ -104,7 +104,7 @@
       ];
       this.colList = [];
       // temporaries
-      this._t = Array.from({ length: 14 }, () => new V3());
+      this._t = Array.from({ length: 16 }, () => new V3());
       this._qi = new THREE.Quaternion();
       this.F = new V3();
       this.T = new V3();
@@ -530,6 +530,8 @@
 
       // ----- obstacles (trees, rocks, rails) -----
       this._obstacles(dt);
+      // ----- other racers' cars (play with friends, collisions on) -----
+      if (this.others && this.others.length) this._cars(dt);
 
       // ----- Arcade turn-rate controller: you always get the turn you ask for (within grip) -----
       if (arcadeMode && grounded >= 2) {
@@ -635,6 +637,61 @@
           const local = cp.clone().sub(this.pos).applyQuaternion(this._qi.copy(this.q).invert());
           this._impact(-vn, local, col.kind);
         }
+      }
+    }
+
+    // Each car is three circles along its length. The other car is moved by its own player's game,
+    // so here only this car reacts: half the overlap is pushed out (their game pushes the other half)
+    // and the impulse uses both masses, as if the two cars had hit for real.
+    _cars(dt) {
+      const t = this._t;
+      const R = this.W * 0.5, ofs = this.L * 0.32;
+      const fwd = t[14];
+      fwd.set(0, 0, 1).applyQuaternion(this.q);
+      for (const o of this.others) {
+        o.pos.addScaledVector(o.vel, dt);
+        const dx0 = this.pos.x - o.pos.x, dz0 = this.pos.z - o.pos.z;
+        const reach = (this.L + o.L) * 0.5 + 0.5;
+        if (dx0 * dx0 + dz0 * dz0 > reach * reach) continue;
+        if (Math.abs(this.pos.y - o.pos.y) > (this.H + o.H) * 0.5) continue; // one flew over the other
+        const of = t[15];
+        of.set(0, 0, 1).applyQuaternion(o.q);
+        const oR = o.W * 0.5, oofs = o.L * 0.32;
+        let best = 0, bx = 0, bz = 0, bnx = 0, bnz = 0;
+        for (let a = -1; a <= 1; a++) {
+          const cx = this.pos.x + fwd.x * a * ofs, cz = this.pos.z + fwd.z * a * ofs;
+          for (let b = -1; b <= 1; b++) {
+            const ox = o.pos.x + of.x * b * oofs, oz = o.pos.z + of.z * b * oofs;
+            let nx = cx - ox, nz = cz - oz;
+            const d = Math.sqrt(nx * nx + nz * nz);
+            const pen = R + oR - d;
+            if (pen <= best) continue;
+            if (d < 1e-4) { nx = dx0 || 1; nz = dz0; const l = Math.hypot(nx, nz); nx /= l; nz /= l; } else { nx /= d; nz /= d; }
+            best = pen; bx = cx; bz = cz; bnx = nx; bnz = nz;
+          }
+        }
+        if (best <= 0) continue;
+        const n = t[6].set(bnx, 0, bnz);
+        this.pos.x += bnx * best * 0.5;
+        this.pos.z += bnz * best * 0.5;
+        const cp = t[7].set(bx - bnx * R, this.pos.y, bz - bnz * R);
+        const vp = this.pointVel(cp, t[8]).sub(o.vel);
+        const vn = vp.dot(n);
+        if (vn >= 0) continue;
+        const r = t[9].subVectors(cp, this.pos);
+        const iv = this.applyIinv(t[10].crossVectors(r, n), t[11]);
+        const denom = 1 / this.m + 1 / o.m + t[12].crossVectors(iv, r).dot(n);
+        const j = (-(1.3) * vn) / denom;
+        const J = t[13].copy(n).multiplyScalar(j);
+        // side-to-side rubbing: a little friction, so cars slide along each other instead of locking
+        const vt = vp.clone().addScaledVector(n, -vn);
+        const vtl = vt.length();
+        if (vtl > 0.01) J.addScaledVector(vt, -Math.min(0.25 * j, (vtl * this.m) / 4) / vtl);
+        this.vel.addScaledVector(J, 1 / this.m);
+        this.w.add(this.applyIinv(t[10].crossVectors(r, J), t[11]));
+        const local = cp.clone().sub(this.pos).applyQuaternion(this._qi.copy(this.q).invert());
+        this._impact(-vn, local, 'car');
+        this.carHit = { v: -vn, id: o.id };
       }
     }
 

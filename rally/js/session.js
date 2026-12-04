@@ -9,6 +9,7 @@
   const SHOT_A = 2.3, SHOT_B = 1.6, SHOT_C = 1.8;
   const INTRO_LEN = SHOT_A + SHOT_B + SHOT_C;
   const ease = (u) => u * u * (3 - 2 * u);
+  const MENU_INPUT = { throttle: 0, brake: 0.6, steer: 0, handbrake: 0 };
 
   // medal times from the reference lap (calibrated against the autopilot)
   G.medalTimes = function (track) {
@@ -79,7 +80,7 @@
 
     async load(onProgress) {
       const app = this.app, cfg = this.cfg, st = cfg.stage;
-      this.track = new G.Track({ seed: st.seed, theme: st.theme, km: st.km, diff: st.diff });
+      this.track = new G.Track({ seed: st.seed, theme: st.theme, km: st.km, diff: st.diff, wide: !!st.wide });
       this.key = this.track.stageKey();
       this.world = new G.World({ scene: app.scene, track: this.track, time: st.time, weather: st.weather, quality: app.quality });
       const ups = this.demo ? {} : G.save.ups(cfg.carId);
@@ -87,8 +88,13 @@
       const physSettings = this.demo ? { transmission: 'auto', steerAssist: false, abs: true, tc: false, damage: 'off', handling: 'arcade' } : this.settings;
       this.ph = new G.CarPhysics(this.spec, this.world, physSettings);
       this.ph.rainy = !!G.WEATHER[st.weather].rain;
-      const p = this.track.pointAt(this.track.START - 5.5, this.tmpP);
-      this.ph.place(p.x, p.z, p.h);
+      // play with friends: with collisions on, a two-wide staggered grid; with them off everyone shares the start
+      const M = cfg.mp;
+      let gs = this.track.START - 5.5, lat = 0;
+      if (M && M.coll) gs -= Math.floor(M.slot / 2) * 8 + (M.slot % 2) * 3.5;
+      const p = this.track.pointAt(gs, this.tmpP);
+      if (M && M.coll && M.n > 1) lat = (M.slot % 2 ? 1 : -1) * p.hw * 0.42;
+      this.ph.place(p.x - Math.sin(p.h) * lat, p.z + Math.cos(p.h) * lat, p.h);
       this.hint = p.i;
       this.model = new G.CarModel(this.spec, cfg.livery, { night: this.world.night });
       this.ph.bonnetLocal = this.model.bonnetLocal;
@@ -107,7 +113,7 @@
       if (!this.track.endless) this.medals = G.medalTimes(this.track);
       // ghost of your best run
       this.best = G.save.data.bests[this.key] || null;
-      if (!this.demo && !this.track.endless) {
+      if (!this.demo && !this.track.endless && !M) {
         // a downloaded leaderboard ghost wins over your own best
         const gd = cfg.netGhost || G.save.ghost(this.key);
         this.ghostName = cfg.netGhost ? cfg.netGhost.n || 'GHOST' : 'YOUR BEST';
@@ -277,7 +283,9 @@
     }
 
     _countdown(dt) {
-      this.cd += dt;
+      // lobby races: the lights follow the shared clock, so everyone gets GO at the same moment
+      if (this.mpGo) this.cd = 4.2 + (G.MP.now() - this.mpGo) / 1000;
+      else this.cd += dt;
       const step = Math.floor(this.cd / 0.7);
       if (step !== this.cdStep) {
         this.cdStep = step;
@@ -300,7 +308,7 @@
           } else if (this.style && ph.input.throttle > 0.3 && rr > 0.9) this.app.hud.flashSub('<span style="color:#ffb03a">TOO MANY REVS</span>', 1.3);
           this.ph.held = false;
           this.state = 'run';
-          this.t = 0;
+          this.t = this.mpGo ? Math.max(0, (G.MP.now() - this.mpGo) / 1000) : 0;
           this._callNotes(true);
         }
       }
@@ -398,6 +406,7 @@
       // controls
       let I;
       if (this.demo || this.state === 'finished') I = this.ai.drive(ph, dt);
+      else if (app.mpMenu) I = MENU_INPUT; // lobby race menu open: the race goes on, the car slows down
       else I = inp.poll(dt);
       if (!this.demo) {
         if (inp.take('camera')) {
@@ -436,7 +445,8 @@
       this._extras(dt);
       // clocks
       if (this.state === 'run') {
-        this.t += dt;
+        // lobby races time from the shared GO, so a slow or hidden tab can't gain time
+        this.t = this.mpGo ? Math.max(this.t, (G.MP.now() - this.mpGo) / 1000) : this.t + dt;
         if (tr.endless) {
           this.timeLeft -= dt;
           if (this.timeLeft <= 0) {
@@ -617,6 +627,7 @@
 
     _finish(timeUp) {
       if (this.state !== 'run') return;
+      if (this.cfg.mode === 'mp') return this._finishMP();
       this.state = 'finished';
       this.finT = 0;
       const tr = this.track;
@@ -677,6 +688,52 @@
         const pi = G.perfIndex(G.carById(this.cfg.carId), this.spec.ups);
         r.online = G.NET.submit(this.key, { t: Math.round(total * 1000) / 1000, c: this.cfg.carId, pi, r: this.resets }, r.newBest ? { car: this.cfg.carId, hz: 10, f: this.ghostRec } : null).catch(() => null);
       }
+      if (G.NET) G.NET.pushProfile();
+    }
+
+    // finished a lobby race: post the time, then credits for the place, style, XP and challenges
+    _finishMP() {
+      this.state = 'finished';
+      this.finT = 0;
+      const tr = this.track;
+      const total = this.t + this.pen;
+      G.audio.hush();
+      if (this.style) this.style.finish();
+      const pl = G.MP.finish(total);
+      const r = {
+        mp: true, key: this.key, cfg: this.cfg, time: total, raw: this.t, pen: this.pen, resets: this.resets,
+        topSpeed: this.topSpeed, maxAir: this.maxAir, jumps: this.jumps, distance: Math.max(0, this.sMax - tr.START),
+        carId: this.cfg.carId, place: pl.place, field: pl.field,
+        style: this.style ? this.style.total : 0, air: this.style ? this.style.air : 0, bestMult: this.style ? this.style.bestMult : 1,
+        launch: this.style ? this.style.launch : false,
+      };
+      const S = G.save.data;
+      S.stats.style = (S.stats.style | 0) + r.style;
+      S.stats.km += r.distance / 1000;
+      S.stats.stages++;
+      S.stats.mp = (S.stats.mp | 0) + 1;
+      if (pl.place === 1 && pl.field > 1) S.stats.mpWins = (S.stats.mpWins | 0) + 1;
+      r.styleCr = Math.min(500, Math.round(r.style / 50));
+      r.stageCr = G.MP.payout(pl.place, pl.field, tr.km);
+      G.save.earn(r.stageCr + r.styleCr);
+      r.prog = G.Progress.stageDone({
+        endless: false, km: r.distance / 1000, medal: 0, style: r.style, air: r.air, bestMult: r.bestMult, launch: r.launch,
+        resets: this.resets, jumps: this.jumps, top: this.topSpeed, theme: tr.themeKey, newBest: false, hadBest: false,
+        cockpit: this.t > 5 && this.cockpitT / this.t > 0.85,
+      });
+      r.credits = r.stageCr + r.styleCr + r.prog.credits;
+      G.save.write();
+      this.result = r;
+      const fp = tr.pointAt(tr.finishS + 25, {});
+      this.fx.fireworks(new V3(fp.x, fp.y, fp.z));
+      const ord = pl.place + (pl.place === 1 ? 'ST' : pl.place === 2 ? 'ND' : pl.place === 3 ? 'RD' : 'TH');
+      if (pl.place === 1 && pl.field > 1) {
+        this.app.hud.flash('WINNER!', 2.2, '#ffc21a');
+        setTimeout(() => G.audio.levelUp(), 300);
+      } else this.app.hud.flash('FINISH', 2, '#ffc21a');
+      this.app.hud.flashSub(G.fmtTime(total) + (pl.field > 1 ? ' · ' + ord : ''), 3);
+      for (const c of r.prog.challenges) this.app.hud.toast('CHALLENGE COMPLETE: ' + c.text.toUpperCase(), 3);
+      if (r.prog.levels.length) setTimeout(() => G.audio.levelUp(), 900);
       if (G.NET) G.NET.pushProfile();
     }
 
@@ -800,6 +857,7 @@
       this.model.animateCockpit(ph, dt);
       if (!idle) this.fx.car(ph, this.model, dt, false);
       this.fx.update(dt);
+      if (this.cfg.mode === 'mp' && G.MP) G.MP.frame(dt, this);
       // camera
       if (this.demo) {
         if (this.demoCam === 'orbit') app.rig.orbit(ph.pos, ph.q, dt, this.world, window.innerWidth > 760 ? 0.2 : 0);
@@ -850,6 +908,7 @@
         }
         let bestTxt = this.best ? 'BEST ' + G.fmtTime(this.best.t) : this.medals ? 'GOLD ' + G.fmtTime(this.medals.gold) : '';
         if (this.cfg.netGhost) bestTxt = 'VS ' + String(this.ghostName).toUpperCase() + ' · ' + G.fmtTime(this.cfg.netGhostT || 0);
+        if (this.cfg.mode === 'mp') bestTxt = 'LOBBY ' + (G.MP.code || '') + (this.cfg.mp.coll ? ' · COLLISIONS ON' : ' · GHOST CARS');
         hud.timer(tot, this.state === 'run' && gp ? delta : null, this.pen, bestTxt);
         const frac = (this.sMax - tr.START) / tr.length;
         hud.progress(frac, gp ? (gp.s - tr.START) / tr.length : null, Math.max(0, (tr.finishS - this.sMax) / 1000).toFixed(2) + ' KM TO GO');
@@ -868,7 +927,7 @@
       hud.damage(ph.damage, ph.damageMult());
       if (!this._miniT || (this._miniT -= dt) <= 0) {
         this._miniT = 1 / 30;
-        hud.minimap(tr, ph, this.sCur, gp ? gp.pos : null);
+        hud.minimap(tr, ph, this.sCur, gp ? gp.pos : null, this.cfg.mode === 'mp' ? G.MP.dots() : null);
       }
     }
 
@@ -980,6 +1039,7 @@
     }
 
     dispose() {
+      if (G.MP) G.MP.sessionGone(this);
       if (this.debris) for (const d of this.debris) { this.app.scene.remove(d.obj); d.obj.traverse((o) => o.geometry && o.geometry.dispose()); }
       G.audio.stopEngine();
       G.audio.hush();
