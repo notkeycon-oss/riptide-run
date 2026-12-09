@@ -116,6 +116,64 @@
       dust: [0.6, 0.6, 0.6],
       fogMul: 0.9,
     },
+    autumn: {
+      name: 'Autumn Valley',
+      blurb: 'Quick gravel through red maples and golden aspens. Leaves everywhere, crests to fly over.',
+      surface: 'gravel',
+      off: 'grass',
+      amp: 48,
+      scale: 1 / 900,
+      detailAmp: 8,
+      ridge: 0.3,
+      widthHalf: 3.3,
+      jumpChance: 0.45,
+      crestChance: 0.5,
+      treeDensity: 1.0,
+      trees: { maple: 0.38, aspen: 0.32, pine: 0.3 },
+      rocks: 0.3,
+      bushes: 0.45,
+      colors: {
+        ground: '#9a7d36', ground2: '#83662c', dry: '#b7903f', rock: '#7f786c', dirt: '#7a5a3a',
+        road: '#9c7c5a', roadDark: '#765b42', roadLight: '#b39272', shoulder: '#8a6a4b', snow: null,
+      },
+      grass: '#b28a3c',
+      mud: [0.36, 0.25, 0.15],
+      dust: [0.64, 0.52, 0.38],
+      fogMul: 1,
+      from: 20261210, // joins the daily stage and challenge rotation from this day
+    },
+    moor: {
+      name: 'Highland Moor',
+      blurb: 'Open heather hills with huge blind crests. Stone walls wait for anyone who runs wide.',
+      surface: 'gravel',
+      off: 'grass',
+      amp: 58,
+      scale: 1 / 1250,
+      detailAmp: 6,
+      ridge: 0.35,
+      widthHalf: 3.2,
+      jumpChance: 0.6,
+      crestChance: 0.6,
+      treeDensity: 0.14,
+      trees: { spruce: 0.65, deadtree: 0.35 },
+      rocks: 0.9,
+      bushes: 1.0,
+      stoneWalls: true,
+      colors: {
+        ground: '#6f6c45', ground2: '#6a4f5c', dry: '#8b8158', rock: '#85847c', dirt: '#6b5a48',
+        road: '#8f8a80', roadDark: '#6c6860', roadLight: '#a9a498', shoulder: '#7b7366', snow: null,
+      },
+      grass: '#8f8752',
+      mud: [0.38, 0.35, 0.3],
+      dust: [0.62, 0.6, 0.56],
+      fogMul: 1.3,
+      from: 20261210,
+    },
+  };
+  // the landscapes in the daily stage / daily challenge rotation on a given day (new ones join from their start day)
+  G.themesOn = function (d) {
+    const n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    return Object.keys(G.THEMES).filter((k) => !G.THEMES[k].from || n >= G.THEMES[k].from);
   };
 
   G.TIMES = {
@@ -290,6 +348,12 @@
     { id: 'f7', name: 'Corniche Coast', theme: 'coast', seed: 2025, km: 3, diff: 'technical', time: 'noon', weather: 'clear' },
     { id: 'f8', name: 'Cliffhanger Col', theme: 'coast', seed: 8128, km: 5, diff: 'brutal', time: 'sunset', weather: 'rain' },
     { id: 'f9', name: 'Fogbound Forest', theme: 'forest', seed: 5150, km: 6, diff: 'brutal', time: 'noon', weather: 'fog' },
+    { id: 'f10', name: 'Golden Hollow', theme: 'autumn', seed: 3141, km: 3, diff: 'flowing', time: 'morning', weather: 'clear' },
+    { id: 'f11', name: 'Heather Crest', theme: 'moor', seed: 1618, km: 3, diff: 'flowing', time: 'noon', weather: 'clear' },
+    { id: 'f12', name: 'Maple Ridge', theme: 'autumn', seed: 2718, km: 4, diff: 'technical', time: 'sunset', weather: 'clear' },
+    { id: 'f13', name: 'Aurora Run', theme: 'alpine', seed: 8642, km: 3, diff: 'flowing', time: 'night', weather: 'clear' },
+    { id: 'f14', name: 'Lantern Coast', theme: 'coast', seed: 7070, km: 4, diff: 'technical', time: 'night', weather: 'clear' },
+    { id: 'f15', name: 'Stormy Moor', theme: 'moor', seed: 4669, km: 5, diff: 'brutal', time: 'noon', weather: 'rain' },
   ];
 
   // Wide stages for racing friends with collisions on: the road is about twice as wide, with no hairpins.
@@ -302,6 +366,10 @@
     { id: 'w6', name: 'Dust Devil Dash', theme: 'canyon', seed: 6262, km: 2, diff: 'flowing', time: 'sunset', weather: 'clear', wide: true },
     { id: 'w7', name: 'Moonlight Mile', theme: 'alpine', seed: 7373, km: 3, diff: 'flowing', time: 'night', weather: 'clear', wide: true },
     { id: 'w8', name: 'Storm Coast', theme: 'coast', seed: 2468, km: 4, diff: 'technical', time: 'noon', weather: 'rain', wide: true },
+    { id: 'w9', name: 'Golden Mile', theme: 'autumn', seed: 5309, km: 3, diff: 'flowing', time: 'sunset', weather: 'clear', wide: true },
+    { id: 'w10', name: 'Moorland Motorway', theme: 'moor', seed: 8181, km: 3, diff: 'flowing', time: 'noon', weather: 'clear', wide: true },
+    { id: 'w11', name: 'Red Leaf Rush', theme: 'autumn', seed: 6406, km: 4, diff: 'technical', time: 'noon', weather: 'rain', wide: true },
+    { id: 'w12', name: 'Highland Fling', theme: 'moor', seed: 2929, km: 4, diff: 'flowing', time: 'sunset', weather: 'clear', wide: true },
   ];
 
   G.RIVALS = [

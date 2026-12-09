@@ -13,7 +13,7 @@
 
   // medal times from the reference lap (calibrated against the autopilot)
   G.medalTimes = function (track) {
-    const base = { forest: 1.17, canyon: 1.18, alpine: 1.3, coast: 1.17 }[track.themeKey] || 1.18;
+    const base = { forest: 1.17, canyon: 1.18, alpine: 1.3, coast: 1.17, autumn: 1.13, moor: 1.14 }[track.themeKey] || 1.18;
     const d = track.diffKey === 'brutal' ? 1.06 : track.diffKey === 'technical' ? 1.02 : 1;
     const g = track.refTime * base * d;
     return { gold: g, silver: g * 1.12, bronze: g * 1.28 };
@@ -516,7 +516,7 @@
       // dirt: loose surfaces cake the car, tarmac only a little
       if (this.dirt == null) {
         this.dirt = 0;
-        const C = { forest: [0.33, 0.26, 0.17], canyon: [0.64, 0.37, 0.21], alpine: [0.9, 0.93, 0.97], coast: [0.52, 0.5, 0.45] }[tr.themeKey] || [0.4, 0.32, 0.22];
+        const C = tr.theme.mud || { forest: [0.33, 0.26, 0.17], canyon: [0.64, 0.37, 0.21], alpine: [0.9, 0.93, 0.97], coast: [0.52, 0.5, 0.45] }[tr.themeKey] || [0.4, 0.32, 0.22];
         const wet = this.world.wet && tr.themeKey !== 'alpine' ? 0.72 : 1;
         this.mud = new THREE.Color(C[0] * wet, C[1] * wet, C[2] * wet);
       }

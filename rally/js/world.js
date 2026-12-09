@@ -113,10 +113,12 @@
           cloudAmt: { value: this.weatherKey === 'clear' ? 0.85 : 0.5 },
           cloudCol: { value: this.night ? new THREE.Color(0x2a3550) : T.name === 'Sunset' ? new THREE.Color(0xffd2b8) : new THREE.Color(0xffffff) },
           time: { value: 0 },
+          // northern lights over clear night snow and moor stages
+          aur: { value: this.night && this.weatherKey === 'clear' && (this.themeKey === 'alpine' || this.themeKey === 'moor') ? 1 : 0 },
         },
         vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }',
         fragmentShader:
-          'uniform vec3 top,hor,bot,sunCol,sunDir,cloudCol; uniform float sunAmt,cloudAmt,time; varying vec3 vD;' +
+          'uniform vec3 top,hor,bot,sunCol,sunDir,cloudCol; uniform float sunAmt,cloudAmt,time,aur; varying vec3 vD;' +
           'float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
           'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hsh(i),hsh(i+vec2(1,0)),f.x),mix(hsh(i+vec2(0,1)),hsh(i+vec2(1,1)),f.x),f.y);}' +
           'float fbm(vec2 p){float s=0.0,a=0.5;for(int k=0;k<5;k++){s+=a*vn(p);p*=2.03;a*=0.5;}return s;}' +
@@ -124,6 +126,10 @@
           'float sd=max(dot(d,sunDir),0.0); c+=sunCol*(pow(sd,900.0)*3.0+pow(sd,12.0)*0.22+pow(sd,3.0)*0.06)*sunAmt;' +
           'if(h>0.0){ vec2 uv=d.xz/(h+0.12)*1.6+vec2(time*0.004,time*0.0015); float n=fbm(uv); float cl=smoothstep(0.5,0.78,n)*cloudAmt*smoothstep(0.0,0.18,h);' +
           ' vec3 cc=mix(cloudCol*0.82,cloudCol,smoothstep(0.5,0.9,n))+sunCol*pow(sd,6.0)*0.25*cloudAmt; c=mix(c,cc,cl); }' +
+          'if(aur>0.0&&h>0.0){ float az=atan(d.z,d.x); float w=vn(vec2(az*2.2+time*0.03,1.7))*0.6+vn(vec2(az*5.0-time*0.05,4.1))*0.4;' +
+          ' float h0=0.1+0.16*w; float cur=smoothstep(h0-0.015,h0+0.02,h)*exp(-(h-h0)*5.5);' +
+          ' float rays=0.45+0.55*vn(vec2(az*70.0+time*0.25,3.3+h*2.0)); float side=0.35+0.65*vn(vec2(az*1.3-time*0.01,9.2));' +
+          ' vec3 ac=mix(vec3(0.15,1.0,0.55),vec3(0.55,0.3,0.95),smoothstep(0.08,0.32,h-h0)); c+=ac*cur*rays*side*aur*0.75; }' +
           'gl_FragColor=vec4(c,1.0);}',
         side: THREE.BackSide,
         depthWrite: false,
@@ -180,7 +186,7 @@
         this.grassMesh.count = 0;
         this.grassMesh.frustumCulled = false;
         this.root.add(this.grassMesh);
-        this.grassCol = new THREE.Color(this.themeKey === 'canyon' ? '#b39a5c' : this.themeKey === 'coast' ? '#7f9c46' : '#5e8f38');
+        this.grassCol = new THREE.Color(this.theme.grass || (this.themeKey === 'canyon' ? '#b39a5c' : this.themeKey === 'coast' ? '#7f9c46' : '#5e8f38'));
       }
       const P = G.geo.person();
       this.peopleBody = new THREE.InstancedMesh(P.body, this.propMat, 900);
@@ -978,6 +984,42 @@
             } else flush();
           }
           flush();
+        }
+      }
+      // dry-stone walls along the moor roads, a few metres off the edge, with gaps for gates
+      if (T.stoneWalls && !tr.endless) {
+        const near = (s) => Math.abs(s - tr.START) < 45 || Math.abs(s - tr.finishS) < 45 || tr.spectators.some((sp) => Math.abs(sp.s - s) < 30);
+        for (const side of [-1, 1]) {
+          let prev = null;
+          for (let i = i0 - (i0 % 3); i <= i1; i += 3) {
+            const s = i * tr.DS;
+            const gap = G.hash2(Math.floor(s / 46), side, 913) < 0.3;
+            if (i < 1 || gap || near(s) || s > tr.finishS + 120) {
+              prev = null;
+              continue;
+            }
+            const p = at(s, side * (tr.hw[i] * 1.24 + 4.5));
+            // only where the ground is about level with the road (no walls hanging off banks)
+            if (Math.abs(p.y - tr.y[i]) > 2.2) {
+              prev = null;
+              continue;
+            }
+            if (prev) {
+              const len = Math.hypot(p.x - prev.x, p.z - prev.z);
+              if (len < 9) {
+                const ry = Math.atan2(-(p.z - prev.z), p.x - prev.x);
+                const my = Math.min(p.y, prev.y);
+                const sh = 0.88 + 0.12 * G.hash2(i, side, 77);
+                // a rough stone body (jittered, so it isn't a neat block) with a ragged cap of upright stones
+                parts.push({ g: G.geo.jitter(new THREE.BoxGeometry(len + 0.35, 0.85 * sh, 0.6, 3, 2, 1), 0.16, i * 7 + side), c: G.geo.tintHex('#a29d8f', sh), m: G.geo.mat((p.x + prev.x) / 2, my + 0.25, (p.z + prev.z) / 2, 0, ry, 0) });
+                parts.push({ g: G.geo.jitter(new THREE.BoxGeometry(len + 0.3, 0.2, 0.42, 4, 1, 1), 0.12, i * 11 + side), c: '#b5b0a2', m: G.geo.mat((p.x + prev.x) / 2, my + 0.25 + 0.48 * sh, (p.z + prev.z) / 2, 0, ry, 0) });
+                const cs = { x1: prev.x, z1: prev.z, x2: p.x, z2: p.z, r: 0.3, h: 0.95, y0: my - 0.2, kind: 'rock' };
+                sec.cols.push(cs);
+                this._addCol(cs);
+              }
+            }
+            prev = p;
+          }
         }
       }
       // spectators

@@ -70,7 +70,7 @@
         const j = Math.floor(r() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
-      const themes = Object.keys(G.THEMES);
+      const themes = G.themesOn(new Date());
       const S = this._state();
       const mph = G.save.data.settings.units === 'mph';
       return pool.slice(0, 3).map((d, tier) => {
