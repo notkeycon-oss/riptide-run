@@ -95,6 +95,15 @@
       parts.push({ g: cyl(0.12, 0.18, 4.6, 5), c: '#e6e2d6', m: geo.mat(0, 2.3, 0) });
       parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.6, 0), 0.5, 4), c: '#7ea545', m: geo.mat(0, 5.2, 0, 0, 0, 0, 1, 1.25, 1) });
       parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.1, 0), 0.4, 5), c: '#8db552', m: geo.mat(0.6, 6.4, 0.3) });
+    } else if (type === 'maple') {
+      parts.push({ g: cyl(0.18, 0.3, 3, 5), c: '#4f3626', m: geo.mat(0, 1.5, 0) });
+      parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(2.3, 0), 0.8, 41), c: '#c4471f', m: geo.mat(0, 4.3, 0, 0, 0, 0, 1.2, 0.95, 1.2) });
+      parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.5, 0), 0.5, 42), c: '#dc6a24', m: geo.mat(0.9, 5.3, 0.4) });
+      parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.2, 0), 0.4, 43), c: '#a8341c', m: geo.mat(-0.8, 4.9, -0.5) });
+    } else if (type === 'aspen') {
+      parts.push({ g: cyl(0.12, 0.18, 5, 5), c: '#e4e0d2', m: geo.mat(0, 2.5, 0) });
+      parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.5, 0), 0.5, 44), c: '#d9a62a', m: geo.mat(0, 5.4, 0, 0, 0, 0, 1, 1.35, 1) });
+      parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(1.0, 0), 0.4, 45), c: '#ecc443', m: geo.mat(0.5, 6.7, 0.2) });
     } else if (type === 'broad') {
       parts.push({ g: cyl(0.2, 0.32, 3, 5), c: '#5d452f', m: geo.mat(0, 1.5, 0) });
       parts.push({ g: geo.jitter(new THREE.IcosahedronGeometry(2.4, 0), 0.8, 6), c: '#4e7a35', m: geo.mat(0, 4.4, 0, 0, 0, 0, 1.2, 0.9, 1.2) });

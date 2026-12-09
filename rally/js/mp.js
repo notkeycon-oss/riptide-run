@@ -31,7 +31,11 @@
   }
   const carOk = (id) => (G.CARS.some((c) => c.id === id) ? id : G.CARS[0].id);
 
-  // ---------- another racer's car: smoothed from their updates, predicted forward to "now" ----------
+  // ---------- another racer's car ----------
+  // Their updates go into a short buffer and the car is drawn a little in the past, smoothly in between
+  // two real updates (a curve that follows both positions and speeds). How far in the past adapts to the
+  // connection: just enough that the next update has nearly always arrived, so late or bunched-up updates
+  // never make the car jump. Only if updates stop does it carry on along its last heading for a moment.
   class Remote {
     constructor(scene, id, info, coll) {
       this.id = id;
@@ -50,8 +54,22 @@
       this.tp = new V3();
       this.tq = new THREE.Quaternion();
       this.yq = new THREE.Quaternion();
-      this.last = null;
-      this.k = -1;
+      this.last = null; // the newest update (for status: progress, finish, left)
+      this.buf = []; // recent updates, oldest first
+      this.lags = []; // how long recent updates took to get here (ms, on the shared clock)
+      this.gap = 100; // usual time between their updates (ms)
+      this.delay = 250; // how far in the past the car is drawn (ms)
+      this.target = 250;
+      this.snap = true;
+      this.vt = new V3();
+      this.st = 0;
+      this.wt = 0;
+      this.lead = new V3(); // how far ahead of the buffered path it's drawn
+      this.leadT = new V3();
+      this.leadYaw = 0;
+      this.err = new V3(); // correction still being faded out
+      this.jmp = new V3();
+      this.prevTp = new V3();
       this.rot = 0;
       this.s = 0;
       this.f = null;
@@ -84,48 +102,138 @@
     }
 
     take(x) {
-      if (!x || !Array.isArray(x.p) || x.p.length < 7 || x.k === this.k) return;
-      this.k = x.k;
+      if (!x || !Array.isArray(x.p) || x.p.length < 7) return;
+      const t = +x.t || 0, B = this.buf;
+      // already have it, or too old to matter
+      if (B.some((b) => b.t === t) || (B.length > 1 && t <= B[0].t)) return;
       const p = x.p.map((v) => +v || 0), v = Array.isArray(x.v) ? x.v.map((u) => +u || 0) : [0, 0, 0];
-      const first = !this.last;
-      this.last = { t: +x.t || 0, p, v, w: +x.w || 0, st: G.clamp(+x.st || 0, -0.8, 0.8) };
-      this.s = +x.s || 0;
-      this.f = typeof x.f === 'number' ? x.f : null;
-      this.out = !!x.o;
-      if (first) {
-        this.pos.set(p[0], p[1], p[2]);
-        this.q.set(p[3], p[4], p[5], p[6]).normalize();
+      const smp = { t, p: new V3(p[0], p[1], p[2]), q: new THREE.Quaternion(p[3], p[4], p[5], p[6]).normalize(), v: new V3(v[0], v[1], v[2]), w: +x.w || 0, st: G.clamp(+x.st || 0, -0.8, 0.8) };
+      let i = B.length;
+      while (i > 0 && B[i - 1].t > t) i--;
+      B.splice(i, 0, smp);
+      if (B.length > 60) B.shift();
+      const newest = B[B.length - 1] === smp;
+      if (newest) {
+        this.last = smp;
+        this.s = +x.s || 0;
+        this.f = typeof x.f === 'number' ? x.f : null;
+        this.out = !!x.o;
+        if (B.length > 1) {
+          const gap = t - B[B.length - 2].t;
+          if (gap > 0 && gap < 1500) this.gap += (gap - this.gap) * 0.15;
+        }
       }
+      // how late updates arrive; the clock offset between the two of us cancels out here
+      this.lags.push(G.MP.now() - t);
+      if (this.lags.length > 40) this.lags.shift();
+      const sorted = this.lags.slice().sort((a, b) => a - b);
+      // three updates in four have arrived by then; for the rest the forward carry (in update) fills in
+      const hi = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))];
+      this.target = G.clamp(hi + this.gap * 0.5 + 10, -8000, 8000);
+      if (this.snap) this.delay = this.target;
     }
 
     get active() {
       return !!this.last && !this.out && this.f == null;
     }
 
+    // where the car was at time rt (ms, shared clock) -> this.tp / this.tq / this.vt / this.st
+    sample(rt) {
+      const B = this.buf, N = B[B.length - 1];
+      if (rt <= B[0].t) {
+        const a = B[0];
+        this.tp.copy(a.p);
+        this.tq.copy(a.q);
+        this.vt.copy(a.v);
+        this.st = a.st;
+        this.wt = a.w;
+        return;
+      }
+      if (rt >= N.t) {
+        // ran out of updates: keep going along the last heading for a short while, then wait
+        const age = Math.min((rt - N.t) / 1000, 0.35);
+        this.tp.copy(N.p).addScaledVector(N.v, age);
+        this.tq.copy(N.q);
+        this.yq.setFromAxisAngle(this.yaxis || (this.yaxis = new V3(0, 1, 0)), N.w * age);
+        this.tq.premultiply(this.yq);
+        this.vt.copy(N.v);
+        this.st = N.st;
+        this.wt = N.w;
+        return;
+      }
+      let i = B.length - 2;
+      while (i > 0 && B[i].t > rt) i--;
+      const a = B[i], b = B[i + 1];
+      const h = (b.t - a.t) / 1000, u = (rt - a.t) / (b.t - a.t);
+      // a reset or a respawn: don't draw a curve between the two places
+      const far = a.p.distanceTo(b.p) > (a.v.length() + b.v.length()) * 0.5 * h * 1.6 + 8;
+      if (far) {
+        const c = u < 1 ? a : b;
+        this.tp.copy(c.p);
+        this.tq.copy(c.q);
+        this.vt.copy(c.v);
+        this.st = c.st;
+        this.wt = c.w;
+        return;
+      }
+      // cubic Hermite: passes through both positions with the right speeds
+      const u2 = u * u, u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = (u3 - 2 * u2 + u) * h, h01 = -2 * u3 + 3 * u2, h11 = (u3 - u2) * h;
+      this.tp.set(
+        a.p.x * h00 + a.v.x * h10 + b.p.x * h01 + b.v.x * h11,
+        a.p.y * h00 + a.v.y * h10 + b.p.y * h01 + b.v.y * h11,
+        a.p.z * h00 + a.v.z * h10 + b.p.z * h01 + b.v.z * h11,
+      );
+      this.tq.copy(a.q).slerp(b.q, u);
+      this.vt.copy(a.v).lerp(b.v, u);
+      this.st = a.st + (b.st - a.st) * u;
+      this.wt = a.w + (b.w - a.w) * u;
+    }
+
     update(dt, now, cam, me) {
       const L = this.last;
-      if (!L || this.out) {
+      if (!L || this.out || !this.buf.length) {
         this.model.group.visible = false;
         this.tag.visible = false;
         return;
       }
-      const age = G.clamp((now - L.t) / 1000, 0, 0.6);
-      this.tp.set(L.p[0] + L.v[0] * age, L.p[1] + L.v[1] * age, L.p[2] + L.v[2] * age);
-      this.tq.set(L.p[3], L.p[4], L.p[5], L.p[6]).normalize();
-      this.yq.setFromAxisAngle(this.yaxis || (this.yaxis = new V3(0, 1, 0)), L.w * age);
+      // grow the delay quickly when updates get later, shrink it gently when they speed up again
+      const dd = this.target - this.delay;
+      this.delay += dd * Math.min(1, dt * (dd > 0 ? 3 : 0.4));
+      const rt = now - this.delay;
+      this.sample(rt);
+      // that smooth path is from a moment ago (the network delay); carry it forward to now along the car's
+      // speed and turn rate, so a racer beside you shows beside you and bumps land where they should
+      const lead = G.clamp((now - rt) / 1000, 0, 0.6);
+      const yaw = G.clamp(this.wt * lead, -1.2, 1.2), half = yaw * 0.5, c = Math.cos(half), sn = Math.sin(half);
+      this.leadT.set((this.vt.x * c + this.vt.z * sn) * lead, this.vt.y * lead * 0.5, (-this.vt.x * sn + this.vt.z * c) * lead);
+      // eased, so a sudden stop (a crash) settles back instead of snapping
+      const ke = this.snap ? 1 : 1 - Math.exp(-dt * 8);
+      this.lead.lerp(this.leadT, ke);
+      this.leadYaw += (yaw - this.leadYaw) * ke;
+      this.tp.add(this.lead);
+      this.yq.setFromAxisAngle(this.yaxis || (this.yaxis = new V3(0, 1, 0)), this.leadYaw);
       this.tq.premultiply(this.yq);
-      if (this.pos.distanceTo(this.tp) > 12) {
-        this.pos.copy(this.tp);
+      const B = this.buf;
+      while (B.length > 3 && B[1].t < rt - 600) B.shift();
+      // when a fresh update moves the path, don't jump to it: keep the car where it was heading and fade the
+      // difference out over a fraction of a second
+      if (this.snap || this.err.length() > 25) {
+        this.snap = false;
+        this.err.set(0, 0, 0);
         this.q.copy(this.tq);
       } else {
-        const k = 1 - Math.exp(-dt * 10);
-        this.pos.lerp(this.tp, k);
-        this.q.slerp(this.tq, k);
+        this.jmp.copy(this.tp).sub(this.prevTp).addScaledVector(this.vt, -dt);
+        if (this.jmp.lengthSq() > 0.0025) this.err.sub(this.jmp);
+        this.err.multiplyScalar(Math.exp(-dt * 5));
+        this.q.slerp(this.tq, 1 - Math.exp(-dt * 14));
       }
-      this.vel.set(L.v[0], L.v[1], L.v[2]);
+      this.prevTp.copy(this.tp);
+      this.pos.copy(this.tp).add(this.err);
+      this.vel.copy(this.vt);
       const fx = -2 * (this.q.x * this.q.z + this.q.w * this.q.y), fz = -(1 - 2 * (this.q.x * this.q.x + this.q.y * this.q.y));
       this.rot += ((this.vel.x * fx + this.vel.z * fz) / (this.base.wheelR || 0.32)) * dt;
-      this.model.setState(this.pos, this.q, L.st, this.rot, null, false);
+      this.model.setState(this.pos, this.q, this.st, this.rot, null, false);
       this.dist = me ? this.pos.distanceTo(me) : 1e9;
       // with collisions off they're see-through, and fade away as they get close so they never block your view
       if (!this.coll) {
@@ -193,15 +301,22 @@
       if (el) el.textContent = t || '';
     },
 
+    // the shared clock (for synced start lights and smooth cars): the quickest of three round trips is the most accurate
     async syncClock() {
-      try {
-        const t0 = Date.now();
-        let v = await this.api('time/' + this.myId(), 'PUT', SV);
-        const t1 = Date.now();
-        if (typeof v !== 'number') v = await this.api('time/' + this.myId());
-        if (typeof v === 'number') this.off = v - (t0 + t1) / 2;
-      } catch (e) {
-        /* keep the last offset */
+      let best = 1e9;
+      for (let i = 0; i < 3; i++) {
+        try {
+          const t0 = Date.now();
+          let v = await this.api('time/' + this.myId(), 'PUT', SV);
+          const t1 = Date.now();
+          if (typeof v !== 'number') v = await this.api('time/' + this.myId());
+          if (typeof v === 'number' && t1 - t0 < best) {
+            best = t1 - t0;
+            this.off = v - (t0 + t1) / 2;
+          }
+        } catch (e) {
+          /* keep the last offset */
+        }
       }
     },
 
@@ -642,10 +757,11 @@
     },
     send(force) {
       const R = this.race;
-      if (!R || !R.session || !this.code || (R.sending && !force)) return;
+      // several writes can be on the way at once, so a slow round trip doesn't lower the update rate
+      if (!R || !R.session || !this.code || ((R.inflight | 0) >= 4 && !force)) return;
       const s = R.session, ph = s.ph;
       const r2 = (x) => Math.round(x * 100) / 100, r4 = (x) => Math.round(x * 10000) / 10000;
-      R.sending = true;
+      R.inflight = (R.inflight | 0) + 1;
       R.k = (R.k + 1) % 100000;
       const x = {
         rn: R.rn,
@@ -663,7 +779,7 @@
       this.api(this.path('x', this.myId()), 'PUT', x)
         .catch(() => {})
         .finally(() => {
-          R.sending = false;
+          R.inflight--;
         });
     },
     // everyone in this race, best first

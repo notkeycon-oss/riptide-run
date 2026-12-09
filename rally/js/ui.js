@@ -4,10 +4,10 @@
   const $ = (id) => document.getElementById(id);
   const PANELS = ['loading', 'menu', 'stages', 'custom', 'event', 'garage', 'settings', 'help', 'pause', 'results', 'login', 'boards', 'friends', 'mpres'];
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const THEME_BG = { forest: 'linear-gradient(135deg,#2f6b34,#8aa86a)', canyon: 'linear-gradient(135deg,#a2502a,#e3a15f)', alpine: 'linear-gradient(135deg,#7a95b8,#eef3f8)', coast: 'linear-gradient(135deg,#1f5f86,#7cae5a)' };
+  const THEME_BG = { forest: 'linear-gradient(135deg,#2f6b34,#8aa86a)', canyon: 'linear-gradient(135deg,#a2502a,#e3a15f)', alpine: 'linear-gradient(135deg,#7a95b8,#eef3f8)', coast: 'linear-gradient(135deg,#1f5f86,#7cae5a)', autumn: 'linear-gradient(135deg,#8e3517,#e0a33a)', moor: 'linear-gradient(135deg,#4f3d52,#8f8a5a)' };
   const TIME_ICON = { morning: '🌅', noon: '☀️', sunset: '🌇', night: '🌙' };
   const WEATHER_ICON = { clear: '', fog: '🌫️', rain: '🌧️', snow: '❄️' };
-  const TL = { forest: 'F', canyon: 'C', alpine: 'A', coast: 'T' };
+  const TL = { forest: 'F', canyon: 'C', alpine: 'A', coast: 'T', autumn: 'U', moor: 'M' };
   const DL = { flowing: 'F', technical: 'T', brutal: 'B' };
   const TML = { morning: 'M', noon: 'N', sunset: 'S', night: 'X' };
   const WL = { clear: 'C', fog: 'F', rain: 'R', snow: 'S' };
@@ -251,7 +251,7 @@
       return TL[c.theme] + c.seed + '-' + c.km + DL[c.diff] + TML[c.time] + WL[c.weather];
     },
     parseCode(str) {
-      const m = /^([FCAT])(\d{1,5})-(\d{1,2})([FTB])([MNSX])([CFRS])$/i.exec((str || '').trim().toUpperCase());
+      const m = /^([FCATUM])(\d{1,5})-(\d{1,2})([FTB])([MNSX])([CFRS])$/i.exec((str || '').trim().toUpperCase());
       if (!m) return null;
       return { theme: inv(TL)[m[1]], seed: +m[2], km: G.clamp(+m[3], 1, 10), diff: inv(DL)[m[4]], time: inv(TML)[m[5]], weather: inv(WL)[m[6]] };
     },
@@ -433,7 +433,7 @@
       const d = new Date();
       const key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
       const h = G.hashStr('daily' + key);
-      const themes = Object.keys(G.THEMES);
+      const themes = G.themesOn(d);
       const times = ['morning', 'noon', 'sunset', 'noon', 'night'];
       const r = G.rng(h);
       const theme = themes[h % themes.length];
