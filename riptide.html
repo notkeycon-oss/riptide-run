@@ -208,6 +208,8 @@ input.tx:focus{border-color:var(--accent)}
 .rallyBanner:hover{transform:translateY(-2px);background:linear-gradient(90deg,rgba(255,194,26,.32),rgba(255,90,31,.22))}
 .rallyBanner b{font-size:26px;font-weight:800;font-style:italic;letter-spacing:2px}
 .rallyBanner small{font-size:15px;color:var(--dim)}
+.arcadeBanner{border-color:#ffd23f;background:linear-gradient(90deg,rgba(255,210,63,.34),rgba(28,58,212,.3));box-shadow:0 6px 22px rgba(255,210,63,.22)}
+.arcadeBanner b{font-size:30px}
 .rallyBanner .rbTag{position:absolute;right:12px;top:10px;font-size:12px;font-weight:800;letter-spacing:2px;background:#ffc21a;color:#16120a;border-radius:4px;padding:1px 6px}
 </style>
 </head>
@@ -252,7 +254,7 @@ input.tx:focus{border-color:var(--accent)}
     <h1>RIPTIDE <span>RUN</span></h1>
     <div class="topbar" id="topbar"></div>
     <div class="sub" style="margin:2px 0 0" id="dailyTxt"></div>
-    <button id="rallyBtn" class="rallyBanner"><span class="rbTag">NEW GAME</span><b>🏁 GO FAST RALLY</b><small>Rally cars on mountain stages · same name &amp; PIN as Riptide Run</small></button>
+    <button id="rallyBtn" class="rallyBanner arcadeBanner"><span class="rbTag">ARCADE</span><b>🎮 ALL GAMES</b><small>Go Fast Rally, Tracer Golf and more · chat and share game ideas</small></button>
     <div id="maps"></div>
     <div class="row" style="margin-top:8px">
       <button class="chip" id="lapChip">LAPS: 1</button>
@@ -443,6 +445,7 @@ input.tx:focus{border-color:var(--accent)}
   <div class="card"><h1>PAUSED</h1>
     <button class="go" id="resumeBtn">RESUME</button>
     <div class="row"><button class="sec" id="restartBtn">RESTART</button><button class="sec" id="pSetBtn">SETTINGS</button><button class="sec" id="quitBtn">QUIT</button></div>
+    <button class="sec" id="pArcadeBtn" style="border-color:#ffd23f;color:#ffd23f">🎮 ALL GAMES</button>
   </div>
 </div>
 <div class="panel hidden" id="notice" style="z-index:8">
@@ -4536,8 +4539,9 @@ function goOffline() { if (NET.on && me() && !isLegacyId(me().id)) api('online/'
 addEventListener('pagehide', goOffline);
 document.addEventListener('visibilitychange', () => { if (document.hidden) goOffline(); });
 // Go Fast Rally lives in the rally/ folder of this site and signs in with the same racer
-function goRally() { try { goOffline(); } catch (e) {} location.href = 'rally/'; }
+function goRally() { try { goOffline(); } catch (e) {} location.href = 'https://notkeycon-oss.github.io/'; }
 if ($('rallyBtn')) $('rallyBtn').onclick = goRally;
+if ($('pArcadeBtn')) $('pArcadeBtn').onclick = goRally;
 async function pollOnline() {
   if (!NET.on || ONL.busy || document.hidden || state !== 'menu' || !open('menu')) return;
   ONL.busy = true;
