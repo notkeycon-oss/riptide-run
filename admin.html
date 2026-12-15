@@ -168,7 +168,8 @@ tr.sus td{background:rgba(255,90,95,.1)}
       <div class="card">
         <h2 style="margin-top:0">⛳ GOLF SETTINGS</h2>
         <p class="msg" style="margin-top:0">Tracer Golf reads these when someone opens the game.</p>
-        <div class="box"><b>PUTT LINE</b><div class="row" id="tgPutt"></div><p class="msg">Draws the exact line (and power) that holes the putt. "Admin only" shows it just to you when you're signed in to the game with your admin racer account.</p></div>
+        <div class="box"><b>PUTT LINE</b><div class="row" id="tgPutt"></div><p class="msg">Draws the exact line (and power) that holes the putt. You always get it unless it's OFF. "Chosen players" also gives it to the players listed below. They have to be signed in to Tracer Golf with that racer name.</p>
+          <div id="tgPlBox" style="margin-top:8px"><div class="row"><input id="tgPlAdd" list="tgPlNames" placeholder="Racer name…" style="flex:1;min-width:160px"><datalist id="tgPlNames"></datalist><button class="go" id="tgPlAddBtn">ADD</button></div><div class="row" id="tgPlList" style="margin-top:8px"></div></div></div>
         <div class="box" style="margin-top:10px"><b>MENU MESSAGE</b><input id="tgMsg" maxlength="120" placeholder="e.g. Redwood Grove tournament this Friday!" style="width:100%"><p class="msg">Shows as a banner on the golf menu. Leave empty for none.</p></div>
         <div class="box" style="margin-top:10px"><b>COURSE RECORDS</b><label class="row msg" style="margin:0"><input type="checkbox" id="tgPause"> Pause record posting (boards stay visible)</label></div>
         <div class="row" style="margin-top:10px"><button class="go" id="tgSave">SAVE GOLF SETTINGS</button></div>
@@ -530,10 +531,10 @@ $('annSend').onclick = async () => { const t = $('annText').value.trim(); if (!t
 const TG_COURSES = ['Pinewood Classic', 'Coastal Links', 'Desert Canyon', 'Autumn Lakes', 'Redwood Grove', 'Quick Three', 'Island Challenge'];
 const tgKey = n => 'golf_' + n.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 const tgName = k => (TG_COURSES.find(n => tgKey(n) === k) || k.replace(/^golf_/, '').replace(/_/g, ' '));
-let TGC = {}, tgPuttMode = 'admin';
+let TGC = {}, tgPuttMode = 'admin', tgPl = {};
 async function golfLoad() {
   const [cfg, lbk, lob] = await Promise.all([db('cfg/golf').catch(() => null), db('lb', 'GET', undefined, '&shallow=true').catch(() => null), db('lobbies').catch(() => null)]);
-  TGC = cfg || {}; tgPuttMode = TGC.putt || 'admin';
+  TGC = cfg || {}; tgPuttMode = TGC.putt || 'admin'; tgPl = Object.assign({}, TGC.pl || {}); tgRenderPl();
   $('tgMsg').value = TGC.msg || ''; $('tgPause').checked = !!TGC.pause; tgRenderPutt();
   const keys = [...new Set(TG_COURSES.map(tgKey).concat(Object.keys(lbk || {}).filter(k => k.startsWith('golf_'))))];
   const cur = $('tgBoard').value || keys[0];
@@ -543,10 +544,10 @@ async function golfLoad() {
   document.querySelectorAll('[data-tgl]').forEach(b => b.onclick = async () => { await db('lobbies/' + b.dataset.tgl, 'DELETE'); log('Golf: closed game ' + b.dataset.tgl); say('Golf game closed.'); golfLoad(); });
   let posted = 0; const boards = Object.keys(lbk || {}).filter(k => k.startsWith('golf_'));
   await Promise.all(boards.map(async k => { posted += Object.keys((await db('lb/' + k, 'GET', undefined, '&shallow=true').catch(() => null)) || {}).length; }));
-  $('tgStats').innerHTML = [['GOLF GAMES ONLINE', games.length], ['RECORD BOARDS', boards.length], ['ROUNDS ON BOARDS', posted], ['PUTT LINE', { admin: 'ADMIN', all: 'EVERYONE', off: 'OFF' }[tgPuttMode]]].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join('');
+  $('tgStats').innerHTML = [['GOLF GAMES ONLINE', games.length], ['RECORD BOARDS', boards.length], ['ROUNDS ON BOARDS', posted], ['PUTT LINE', ({ admin: 'ADMIN', chosen: Object.keys(tgPl).length + ' CHOSEN', all: 'EVERYONE', off: 'OFF' })[tgPuttMode]]].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join('');
   tgBoardLoad();
 }
-function tgRenderPutt() { $('tgPutt').innerHTML = [['admin', 'ADMIN ONLY'], ['all', 'EVERYONE'], ['off', 'OFF']].map(([k, l]) => `<button data-tp="${k}" class="${k === tgPuttMode ? 'on' : ''}">${l}</button>`).join(''); $('tgPutt').querySelectorAll('button').forEach(b => b.onclick = () => { tgPuttMode = b.dataset.tp; tgRenderPutt(); }); }
+function tgRenderPutt() { $('tgPutt').innerHTML = [['admin', 'ADMIN ONLY'], ['chosen', 'CHOSEN PLAYERS'], ['all', 'EVERYONE'], ['off', 'OFF']].map(([k, l]) => `<button data-tp="${k}" class="${k === tgPuttMode ? 'on' : ''}">${l}</button>`).join(''); $('tgPutt').querySelectorAll('button').forEach(b => b.onclick = () => { tgPuttMode = b.dataset.tp; tgRenderPutt(); }); $('tgPlBox').style.display = tgPuttMode === 'chosen' ? '' : 'none'; }
 async function tgBoardLoad() {
   const k = $('tgBoard').value; if (!k) return;
   const d = (await db('lb/' + k).catch(() => null)) || {};
@@ -554,9 +555,21 @@ async function tgBoardLoad() {
   $('tgLb').innerHTML = rows.map(([id, v], i) => `<tr><td>${i === 0 ? '★' : i + 1}</td><td><b>${esc(v.n || pname(id))}</b><div class="uid">${esc(id)}</div></td><td>${v.s}</td><td>${v.p > 0 ? '+' + v.p : v.p === 0 ? 'E' : v.p}</td><td class="msg">${v.d ? new Date(v.d).toLocaleString() : ''}</td><td><button class="del" data-tgd="${esc(id)}">DELETE</button></td></tr>`).join('') || '<tr><td class="msg" colspan="6">No rounds posted on this course yet.</td></tr>';
   document.querySelectorAll('[data-tgd]').forEach(b => b.onclick = async () => { const id = b.dataset.tgd, n = (d[id] || {}).n || id; if (!confirm(`Delete ${n}'s record on ${tgName(k)}?`)) return; await db(`lb/${k}/${id}`, 'DELETE'); log(`Golf: deleted ${n}'s record on ${tgName(k)}`); say('Record deleted.'); tgBoardLoad(); });
 }
+function tgRenderPl() {
+  $('tgPlNames').innerHTML = Object.entries(P).filter(([, p]) => p && p.name).map(([, p]) => `<option value="${esc(p.name)}">`).join('');
+  $('tgPlList').innerHTML = Object.entries(tgPl).map(([id, n]) => `<span class="uid" style="padding:4px 8px;border:1px solid #ffd84a;border-radius:999px">⛳ ${esc(n)} <button class="del" data-tpr="${esc(id)}" style="padding:0 6px">✕</button></span>`).join('') || '<span class="msg">Nobody chosen yet. Add racers, then press SAVE GOLF SETTINGS.</span>';
+  $('tgPlList').querySelectorAll('[data-tpr]').forEach(b => b.onclick = () => { delete tgPl[b.dataset.tpr]; tgRenderPl(); });
+}
+$('tgPlAddBtn').onclick = () => {
+  const n = $('tgPlAdd').value.trim().toLowerCase(); if (!n) return;
+  const hit = Object.entries(P).find(([, p]) => p && p.name && p.name.toLowerCase() === n);
+  if (!hit) { say('No racer called "' + $('tgPlAdd').value.trim() + '". They need to have signed in to a game once.', false); return; }
+  tgPl[hit[0]] = hit[1].name; $('tgPlAdd').value = ''; tgRenderPl(); say(hit[1].name + ' added. Press SAVE GOLF SETTINGS to apply.');
+};
+$('tgPlAdd').onkeydown = e => { if (e.key === 'Enter') $('tgPlAddBtn').click(); };
 $('tgBoard').onchange = tgBoardLoad; $('tgReload').onclick = golfLoad;
 $('tgClear').onclick = async () => { const k = $('tgBoard').value; if (!k || !confirm(`Delete EVERY record on ${tgName(k)}?`)) return; await db('lb/' + k, 'DELETE'); log('Golf: cleared the ' + tgName(k) + ' board'); say('Board cleared.'); golfLoad(); };
-$('tgSave').onclick = async () => { const g = { putt: tgPuttMode, msg: $('tgMsg').value.trim(), pause: $('tgPause').checked }; await db('cfg/golf', 'PUT', g); if (typeof CFG === 'object' && CFG) CFG.golf = g; log(`Golf settings: putt line ${g.putt}, pause records ${g.pause ? 'ON' : 'off'}, message "${g.msg}"`); say('Golf settings saved.'); golfLoad(); };
+$('tgSave').onclick = async () => { const g = { putt: tgPuttMode, pl: Object.keys(tgPl).length ? tgPl : null, msg: $('tgMsg').value.trim(), pause: $('tgPause').checked }; await db('cfg/golf', 'PUT', g); if (typeof CFG === 'object' && CFG) CFG.golf = g; log(`Golf settings: putt line ${g.putt}${g.putt === 'chosen' ? ' (' + Object.values(tgPl).join(', ') + ')' : ''}, pause records ${g.pause ? 'ON' : 'off'}, message "${g.msg}"`); say('Golf settings saved.'); golfLoad(); };
 // ---- maps & lobbies ----
 const CHATS = MAPS.map(m => [m[0], m[1]]).concat([['custom', 'Custom maps']]);
 async function loadChat() {
