@@ -2,7 +2,7 @@
   "rules": {
     ".read": "auth != null && auth.uid === 'YOUR_ADMIN_UID'",
     ".write": "auth != null && auth.uid === 'YOUR_ADMIN_UID'",
-    "rv13": {
+    "rv14": {
       ".read": true
     },
     "names": {
@@ -251,6 +251,21 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid"
         }
+      }
+    },
+    "golf": {
+      ".read": true,
+      ".indexOn": [
+        "xp"
+      ],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && !(root.child('bans').child(auth.uid).exists() && (!root.child('bans').child(auth.uid).child('until').exists() || root.child('bans').child(auth.uid).child('until').val() === 0 || root.child('bans').child(auth.uid).child('until').val() > now))",
+        ".validate": "newData.hasChildren(['n', 'xp']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() < 10000000"
+      }
+    },
+    "golfadm": {
+      "$uid": {
+        ".read": true
       }
     }
   }

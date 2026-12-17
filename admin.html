@@ -172,7 +172,17 @@ tr.sus td{background:rgba(255,90,95,.1)}
           <div id="tgPlBox" style="margin-top:8px"><div class="row"><input id="tgPlAdd" list="tgPlNames" placeholder="Racer name…" style="flex:1;min-width:160px"><datalist id="tgPlNames"></datalist><button class="go" id="tgPlAddBtn">ADD</button></div><div class="row" id="tgPlList" style="margin-top:8px"></div></div></div>
         <div class="box" style="margin-top:10px"><b>MENU MESSAGE</b><input id="tgMsg" maxlength="120" placeholder="e.g. Redwood Grove tournament this Friday!" style="width:100%"><p class="msg">Shows as a banner on the golf menu. Leave empty for none.</p></div>
         <div class="box" style="margin-top:10px"><b>COURSE RECORDS</b><label class="row msg" style="margin:0"><input type="checkbox" id="tgPause"> Pause record posting (boards stay visible)</label></div>
+        <div class="box" style="margin-top:10px"><b>XP EVENT</b><div class="row" id="tgXp"></div><p class="msg">Multiplies all XP golfers earn. Great for a weekend event.</p></div>
+        <div class="box" style="margin-top:10px"><b>CLUB SETS</b><label class="row msg" style="margin:0"><input type="checkbox" id="tgUnlockAll"> Free-for-all: every club set and tracer is unlocked for everyone</label></div>
+        <div class="box" style="margin-top:10px"><b>FEATURED COURSE</b><select id="tgFeat" style="min-width:240px"></select><p class="msg">The featured course pays +50% XP. "Automatic" picks a new 9-hole course every day.</p></div>
         <div class="row" style="margin-top:10px"><button class="go" id="tgSave">SAVE GOLF SETTINGS</button></div>
+      </div>
+      <h2>GOLFERS &amp; PROGRESS</h2>
+      <div class="card">
+        <div class="row"><input id="tgPSearch" placeholder="Search golfer…" style="flex:1;min-width:160px"><button id="tgPReload">RELOAD</button></div>
+        <table><thead><tr><th>GOLFER</th><th>LEVEL</th><th>XP</th><th>🏆</th><th>ROUNDS</th><th>CLUBS</th><th></th></tr></thead><tbody id="tgPList"></tbody></table>
+        <div id="tgPEdit" class="box hidden" style="margin-top:10px"></div>
+        <p class="msg">Golfers show up here after they sign in to Tracer Golf. Changes reach them the next time they open the game.</p>
       </div>
       <h2>COURSE RECORDS</h2>
       <div class="card">
@@ -198,7 +208,7 @@ tr.sus td{background:rgba(255,90,95,.1)}
 // Same database and key as riptide.html
 const DB = "https://riptide-run-default-rtdb.firebaseio.com";
 const FIREBASE_API_KEY = "AIzaSyDik3EHoih0_3wJphZOBVzaNi86YJrD-Ec";
-const RULES_MARK = 'rv13'; // bump together with database.rules.json
+const RULES_MARK = 'rv14'; // bump together with database.rules.json
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -528,13 +538,20 @@ $('cfgSave').onclick = async () => { const n = { msg: $('cfgMsg').value.trim(), 
 $('cfgClear').onclick = async () => { if (!confirm('Clear the message, multiplier, featured map and maintenance mode?')) return; await db('cfg', 'DELETE'); log('Cleared event settings'); loadCfg(); say('Event settings cleared.'); };
 $('annSend').onclick = async () => { const t = $('annText').value.trim(); if (!t) return say('Type the announcement first.', false); CFG.ann = { t: Date.now(), text: t, g: annGame }; await db('cfg/ann', 'PUT', CFG.ann); log(`Announcement (${gameName(annGame)}): "${t}"`); $('annText').value = ''; say('Announcement sent to ' + gameName(annGame) + '.'); };
 // ---- Tracer Golf ----
-const TG_COURSES = ['Pinewood Classic', 'Coastal Links', 'Desert Canyon', 'Autumn Lakes', 'Redwood Grove', 'Quick Three', 'Island Challenge'];
+const TG_COURSES = ['Pinewood Classic', 'Coastal Links', 'Desert Canyon', 'Autumn Lakes', 'Redwood Grove', 'Thornwick Highlands', 'Summit Ridge', 'Quick Three', 'Island Challenge'];
+const TG_NINE = TG_COURSES.slice(0, 7);
+const TG_SETS = { std: 'Starter Set', range: 'Range Rats', spin: 'Spin Doctor', bomb: 'Big Stick', tour: 'Tour Forged', redwood: 'Redwood Heritage', glacier: 'Glacier Titanium', gold: 'Golden Legend' };
+const tgLevel = xp => { let L = 1, left = xp; while (L < 60 && left >= 100 + 40 * (L - 1)) { left -= 100 + 40 * (L - 1); L++; } return L; };
+let tgXpMul = 1, TGP = {}, TGA = {}, tgSel = null;
 const tgKey = n => 'golf_' + n.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 const tgName = k => (TG_COURSES.find(n => tgKey(n) === k) || k.replace(/^golf_/, '').replace(/_/g, ' '));
 let TGC = {}, tgPuttMode = 'admin', tgPl = {};
 async function golfLoad() {
   const [cfg, lbk, lob] = await Promise.all([db('cfg/golf').catch(() => null), db('lb', 'GET', undefined, '&shallow=true').catch(() => null), db('lobbies').catch(() => null)]);
   TGC = cfg || {}; tgPuttMode = TGC.putt || 'admin'; tgPl = Object.assign({}, TGC.pl || {}); tgRenderPl();
+  tgXpMul = +TGC.xpMul || 1; tgRenderXp(); $('tgUnlockAll').checked = !!TGC.unlockAll;
+  $('tgFeat').innerHTML = '<option value="">Automatic (changes daily)</option>' + TG_NINE.map(n => `<option>${esc(n)}</option>`).join(''); $('tgFeat').value = TGC.feat || '';
+  tgProfiles();
   $('tgMsg').value = TGC.msg || ''; $('tgPause').checked = !!TGC.pause; tgRenderPutt();
   const keys = [...new Set(TG_COURSES.map(tgKey).concat(Object.keys(lbk || {}).filter(k => k.startsWith('golf_'))))];
   const cur = $('tgBoard').value || keys[0];
@@ -567,9 +584,40 @@ $('tgPlAddBtn').onclick = () => {
   tgPl[hit[0]] = hit[1].name; $('tgPlAdd').value = ''; tgRenderPl(); say(hit[1].name + ' added. Press SAVE GOLF SETTINGS to apply.');
 };
 $('tgPlAdd').onkeydown = e => { if (e.key === 'Enter') $('tgPlAddBtn').click(); };
+function tgRenderXp() { $('tgXp').innerHTML = [1, 1.5, 2, 3].map(m => `<button data-xm="${m}" class="${m === tgXpMul ? 'on' : ''}">${m === 1 ? 'NORMAL' : '×' + m}</button>`).join(''); $('tgXp').querySelectorAll('button').forEach(b => b.onclick = () => { tgXpMul = +b.dataset.xm; tgRenderXp(); }); }
+async function tgProfiles() {
+  const [p, a] = await Promise.all([db('golf').catch(() => null), db('golfadm').catch(() => null)]);
+  TGP = p || {}; TGA = a || {}; tgPRender();
+}
+function tgPRender() {
+  const q = $('tgPSearch').value.trim().toLowerCase();
+  const rows = Object.entries(TGP).filter(([, v]) => v && typeof v.xp === 'number').filter(([id, v]) => !q || String(v.n || '').toLowerCase().includes(q) || id.toLowerCase().includes(q)).sort((x, y) => y[1].xp - x[1].xp);
+  $('tgPList').innerHTML = rows.map(([id, v]) => { const ad = TGA[id] || {}; return `<tr><td><b>${esc(v.n || pname(id))}</b>${ad.all ? ' <span class="msg">· all unlocked</span>' : ''}<div class="uid">${esc(id)}</div></td><td>${tgLevel(v.xp)}</td><td>${Math.round(v.xp).toLocaleString()}</td><td>${v.ach ? Object.keys(v.ach).length : 0}</td><td>${(v.st && v.st.rounds) || 0}</td><td class="msg">${esc(TG_SETS[v.set] || '')}</td><td><button data-tgp="${esc(id)}">MANAGE</button></td></tr>`; }).join('') || '<tr><td class="msg" colspan="7">No golfer profiles yet. They appear after someone signs in to Tracer Golf and plays.</td></tr>';
+  document.querySelectorAll('[data-tgp]').forEach(b => b.onclick = () => { tgSel = b.dataset.tgp; tgPEdit(); });
+}
+function tgPEdit() {
+  const id = tgSel, v = TGP[id] || {}, ad = TGA[id] || {}, box = $('tgPEdit'); if (!id) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const n = v.n || pname(id), sets = Object.keys(TG_SETS).filter(k => k !== 'std');
+  box.innerHTML = `<b>${esc(n)}</b> <span class="msg">· level ${tgLevel(v.xp || 0)} · ${Math.round(v.xp || 0).toLocaleString()} XP</span>
+    <div class="row" style="margin-top:8px"><input id="tgPXp" type="number" placeholder="XP amount" style="width:130px"><button class="go" id="tgPGive">GIVE XP</button><button id="tgPSet">SET XP TO THIS</button></div>
+    <div class="row" style="margin-top:8px"><select id="tgPSetSel">${sets.map(k => `<option value="${k}">${esc(TG_SETS[k])}</option>`).join('')}</select><button class="go" id="tgPGrant">GRANT SET</button><button class="del" id="tgPLock">TAKE SET AWAY</button></div>
+    <div class="msg" style="margin-top:6px">Granted: ${Object.keys(ad.sets || {}).map(k => esc(TG_SETS[k] || k)).join(', ') || 'none'} · Taken away: ${Object.keys(ad.lock || {}).map(k => esc(TG_SETS[k] || k)).join(', ') || 'none'}</div>
+    <div class="row" style="margin-top:8px"><button id="tgPAll">${ad.all ? 'UNDO UNLOCK EVERYTHING' : 'UNLOCK EVERYTHING'}</button><button id="tgPClear">CLEAR GRANTS</button><button class="del" id="tgPReset">RESET ALL PROGRESS</button><button id="tgPClose">CLOSE</button></div>`;
+  const amt = () => Math.round(+$('tgPXp').value || 0), P = 'golfadm/' + id;
+  $('tgPGive').onclick = async () => { const x = amt(); if (!x) return say('Enter an XP amount.', false); await db(P + '/xp/' + Date.now().toString(36), 'PUT', x); log(`Golf: gave ${x} XP to ${n}`); say(`${x} XP sent to ${n}.`); tgProfiles().then(tgPEdit); };
+  $('tgPSet').onclick = async () => { const x = Math.max(0, amt()); if (!confirm(`Set ${n}'s XP to ${x}?`)) return; await db(P + '/xpSet', 'PUT', { id: Date.now().toString(36), v: x }); log(`Golf: set ${n}'s XP to ${x}`); say(`${n}'s XP will be ${x}.`); tgProfiles().then(tgPEdit); };
+  $('tgPGrant').onclick = async () => { const k = $('tgPSetSel').value; await db(P + '/sets/' + k, 'PUT', true); await db(P + '/lock/' + k, 'DELETE'); log(`Golf: granted ${TG_SETS[k]} to ${n}`); say(`${TG_SETS[k]} granted.`); tgProfiles().then(tgPEdit); };
+  $('tgPLock').onclick = async () => { const k = $('tgPSetSel').value; await db(P + '/lock/' + k, 'PUT', true); await db(P + '/sets/' + k, 'DELETE'); log(`Golf: took ${TG_SETS[k]} away from ${n}`); say(`${TG_SETS[k]} taken away.`); tgProfiles().then(tgPEdit); };
+  $('tgPAll').onclick = async () => { await db(P + '/all', ad.all ? 'DELETE' : 'PUT', ad.all ? undefined : true); log(`Golf: ${ad.all ? 'removed' : 'gave'} unlock-everything for ${n}`); say('Saved.'); tgProfiles().then(tgPEdit); };
+  $('tgPClear').onclick = async () => { await db(P + '/sets', 'DELETE'); await db(P + '/lock', 'DELETE'); await db(P + '/all', 'DELETE'); log(`Golf: cleared grants for ${n}`); say('Grants cleared.'); tgProfiles().then(tgPEdit); };
+  $('tgPReset').onclick = async () => { if (!confirm(`Reset ALL of ${n}'s golf progress (XP, achievements, stats)? This can't be undone.`)) return; await db(P + '/xp', 'DELETE'); await db(P + '/xpSet', 'DELETE'); await db(P + '/reset', 'PUT', Date.now()); await db('golf/' + id, 'DELETE'); log(`Golf: reset ${n}'s progress`); say(`${n}'s progress was reset.`); tgSel = null; tgProfiles().then(tgPEdit); };
+  $('tgPClose').onclick = () => { tgSel = null; tgPEdit(); };
+}
+$('tgPSearch').oninput = tgPRender; $('tgPReload').onclick = tgProfiles;
 $('tgBoard').onchange = tgBoardLoad; $('tgReload').onclick = golfLoad;
 $('tgClear').onclick = async () => { const k = $('tgBoard').value; if (!k || !confirm(`Delete EVERY record on ${tgName(k)}?`)) return; await db('lb/' + k, 'DELETE'); log('Golf: cleared the ' + tgName(k) + ' board'); say('Board cleared.'); golfLoad(); };
-$('tgSave').onclick = async () => { const g = { putt: tgPuttMode, pl: Object.keys(tgPl).length ? tgPl : null, msg: $('tgMsg').value.trim(), pause: $('tgPause').checked }; await db('cfg/golf', 'PUT', g); if (typeof CFG === 'object' && CFG) CFG.golf = g; log(`Golf settings: putt line ${g.putt}${g.putt === 'chosen' ? ' (' + Object.values(tgPl).join(', ') + ')' : ''}, pause records ${g.pause ? 'ON' : 'off'}, message "${g.msg}"`); say('Golf settings saved.'); golfLoad(); };
+$('tgSave').onclick = async () => { const g = { putt: tgPuttMode, pl: Object.keys(tgPl).length ? tgPl : null, msg: $('tgMsg').value.trim(), pause: $('tgPause').checked, xpMul: tgXpMul > 1 ? tgXpMul : null, unlockAll: $('tgUnlockAll').checked || null, feat: $('tgFeat').value || null }; await db('cfg/golf', 'PUT', g); if (typeof CFG === 'object' && CFG) CFG.golf = g; log(`Golf settings: XP ×${tgXpMul}, free sets ${g.unlockAll ? 'ON' : 'off'}, featured ${g.feat || 'auto'}, putt line ${g.putt}${g.putt === 'chosen' ? ' (' + Object.values(tgPl).join(', ') + ')' : ''}, pause records ${g.pause ? 'ON' : 'off'}, message "${g.msg}"`); say('Golf settings saved.'); golfLoad(); };
 // ---- maps & lobbies ----
 const CHATS = MAPS.map(m => [m[0], m[1]]).concat([['custom', 'Custom maps']]);
 async function loadChat() {
