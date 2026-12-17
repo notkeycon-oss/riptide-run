@@ -543,8 +543,8 @@ $('cfgSave').onclick = async () => { const n = { msg: $('cfgMsg').value.trim(), 
 $('cfgClear').onclick = async () => { if (!confirm('Clear the message, multiplier, featured map and maintenance mode?')) return; await db('cfg', 'DELETE'); log('Cleared event settings'); loadCfg(); say('Event settings cleared.'); };
 $('annSend').onclick = async () => { const t = $('annText').value.trim(); if (!t) return say('Type the announcement first.', false); CFG.ann = { t: Date.now(), text: t, g: annGame }; await db('cfg/ann', 'PUT', CFG.ann); log(`Announcement (${gameName(annGame)}): "${t}"`); $('annText').value = ''; say('Announcement sent to ' + gameName(annGame) + '.'); };
 // ---- Tracer Golf ----
-const TG_COURSES = ['Pinewood Classic', 'Coastal Links', 'Desert Canyon', 'Autumn Lakes', 'Redwood Grove', 'Thornwick Highlands', 'Summit Ridge', 'Quick Three', 'Island Challenge'];
-const TG_NINE = TG_COURSES.slice(0, 7);
+const TG_COURSES = ['Pinewood Classic', 'Coastal Links', 'Desert Canyon', 'Autumn Lakes', 'Redwood Grove', 'Thornwick Highlands', 'Summit Ridge', 'Paradise Palms Resort', 'Oak Hollow Country Club', 'Red Rock Canyon', 'Quick Three', 'Island Challenge'];
+const TG_NINE = TG_COURSES.slice(0, 10);
 const TG_SETS = { std: 'Starter Set', range: 'Range Rats', spin: 'Spin Doctor', bomb: 'Big Stick', tour: 'Tour Forged', redwood: 'Redwood Heritage', glacier: 'Glacier Titanium', gold: 'Golden Legend' };
 const tgLevel = xp => { let L = 1, left = xp; while (L < 60 && left >= 100 + 40 * (L - 1)) { left -= 100 + 40 * (L - 1); L++; } return L; };
 let tgXpMul = 1, TGP = {}, TGA = {}, tgSel = null;
