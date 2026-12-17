@@ -177,13 +177,18 @@ tr.sus td{background:rgba(255,90,95,.1)}
         <div class="box" style="margin-top:10px"><b>FEATURED COURSE</b><select id="tgFeat" style="min-width:240px"></select><p class="msg">The featured course pays +50% XP. "Automatic" picks a new 9-hole course every day.</p></div>
         <div class="row" style="margin-top:10px"><button class="go" id="tgSave">SAVE GOLF SETTINGS</button></div>
       </div>
-      <h2>GOLFERS &amp; PROGRESS</h2>
+      <h2>GOLFERS</h2>
       <div class="card">
-        <div class="row"><input id="tgPSearch" placeholder="Search golfer…" style="flex:1;min-width:160px"><button id="tgPReload">RELOAD</button></div>
-        <table><thead><tr><th>GOLFER</th><th>LEVEL</th><th>XP</th><th>🏆</th><th>ROUNDS</th><th>CLUBS</th><th></th></tr></thead><tbody id="tgPList"></tbody></table>
-        <div id="tgPEdit" class="box hidden" style="margin-top:10px"></div>
-        <p class="msg">Golfers show up here after they sign in to Tracer Golf. Changes reach them the next time they open the game.</p>
+        <div class="row"><input id="tgPSearch" placeholder="Search golfers…" style="flex:1;min-width:180px"><label class="row msg" style="margin:0"><input type="checkbox" id="tgPOnly"> only racers who've played golf</label><button id="tgPReload">RELOAD</button></div>
+        <table><thead><tr><th>GOLFER</th><th>LEVEL</th><th>XP</th><th>🏆</th><th>ROUNDS</th><th>CLUBS</th><th>RECORDS</th><th>ADMIN GIFTS</th></tr></thead><tbody id="tgPList"></tbody></table>
+        <p class="msg">Click a golfer to give or take anything. Changes reach them the next time they're on the Tracer Golf menu.</p>
       </div>
+      <div class="card hidden" id="tgPCard"></div>
+      <details class="bulk" id="tgBulk">
+        <summary>⚠ Every golfer (bulk actions)</summary>
+        <label class="row msg" style="margin:4px 0 8px"><input type="checkbox" id="tgArm"> Unlock bulk actions — I know these change every golfer</label>
+        <div id="tgBulkCard" class="locked"></div>
+      </details>
       <h2>COURSE RECORDS</h2>
       <div class="card">
         <div class="row"><select id="tgBoard" style="min-width:240px"></select><button id="tgReload">RELOAD</button><button class="del" id="tgClear">CLEAR THIS BOARD</button></div>
@@ -585,36 +590,88 @@ $('tgPlAddBtn').onclick = () => {
 };
 $('tgPlAdd').onkeydown = e => { if (e.key === 'Enter') $('tgPlAddBtn').click(); };
 function tgRenderXp() { $('tgXp').innerHTML = [1, 1.5, 2, 3].map(m => `<button data-xm="${m}" class="${m === tgXpMul ? 'on' : ''}">${m === 1 ? 'NORMAL' : '×' + m}</button>`).join(''); $('tgXp').querySelectorAll('button').forEach(b => b.onclick = () => { tgXpMul = +b.dataset.xm; tgRenderXp(); }); }
+const TG_ACH = [['first_round', 'First Round', 50], ['birdie', 'Birdie!', 40], ['eagle', 'Eagle Eye', 120], ['ace', 'Hole in One', 300], ['birdies10', 'Birdie Hunter', 150], ['steady', 'Steady Hand', 100], ['bomb', 'Bomber', 100], ['dart', 'Dart Thrower', 100], ['longputt', 'Snake', 100], ['chipin', 'Chip-in', 120], ['sandy', 'Sand Save', 80], ['real', 'No Training Wheels', 100], ['clean', 'Clean Card', 200], ['under', 'Under Par', 250], ['explorer', 'Explorer', 150], ['globe', 'Globetrotter', 400], ['gauntlet', 'The Gauntlet', 300], ['tamer', 'Beast Tamer', 500], ['online', 'Party Golf', 100], ['lvl10', 'Seasoned', 0], ['lvl25', 'Veteran', 0]];
+const TG_TR = [['classic', 'Classic flame', 1], ['ice', 'Ice', 4], ['lime', 'Lime', 7], ['violet', 'Violet', 10], ['gold', 'Gold', 14], ['rainbow', 'Rainbow', 18]];
+const tgXpAt = L => { let x = 0; for (let k = 1; k < L; k++) x += 100 + 40 * (k - 1); return x; };
+// what a golfer has earned by playing (mirrors the game's rules)
+function tgEarned(k, v) {
+  const st = (v && v.st) || {}, L = tgLevel((v && v.xp) || 0), done = st.done || {}, bestR = Math.min(99, ...Object.values(st.bestR || {}));
+  return { std: true, range: (st.rounds || 0) >= 1, spin: (st.birdies || 0) >= 10, bomb: L >= 5, tour: TG_NINE.filter(n => done[n]).length >= 5, redwood: bestR <= 0, glacier: !!(done['Thornwick Highlands'] && done['Summit Ridge']), gold: L >= 20 }[k];
+}
+let TGREC = {};
 async function tgProfiles() {
   const [p, a] = await Promise.all([db('golf').catch(() => null), db('golfadm').catch(() => null)]);
-  TGP = p || {}; TGA = a || {}; tgPRender();
+  TGP = p || {}; TGA = a || {};
+  const recs = await Promise.all(TG_COURSES.map(n => db('lb/' + tgKey(n)).catch(() => null)));
+  TGREC = {}; TG_COURSES.forEach((n, i) => { for (const [id, r] of Object.entries(recs[i] || {})) if (r && typeof r.s === 'number') (TGREC[id] = TGREC[id] || {})[n] = r; });
+  tgPRender(); if (tgSel) tgPCard(); tgBulk();
 }
+const tgGiftTxt = ad => { if (!ad) return '—'; const xp = Object.values(ad.xp || {}).reduce((a, b) => a + (+b || 0), 0); return [ad.all ? 'ALL UNLOCKED' : '', xp ? (xp > 0 ? '+' : '') + xp + ' XP' : '', ad.xpSet ? 'XP set' : '', Object.keys(ad.sets || {}).length ? Object.keys(ad.sets).length + ' sets' : '', Object.keys(ad.lock || {}).length ? Object.keys(ad.lock).length + ' taken' : '', Object.keys(ad.tr || {}).length ? Object.keys(ad.tr).length + ' tracers' : '', Object.keys(ad.ach || {}).length ? Object.keys(ad.ach).length + ' 🏆' : ''].filter(Boolean).join(' · ') || '—'; };
 function tgPRender() {
-  const q = $('tgPSearch').value.trim().toLowerCase();
-  const rows = Object.entries(TGP).filter(([, v]) => v && typeof v.xp === 'number').filter(([id, v]) => !q || String(v.n || '').toLowerCase().includes(q) || id.toLowerCase().includes(q)).sort((x, y) => y[1].xp - x[1].xp);
-  $('tgPList').innerHTML = rows.map(([id, v]) => { const ad = TGA[id] || {}; return `<tr><td><b>${esc(v.n || pname(id))}</b>${ad.all ? ' <span class="msg">· all unlocked</span>' : ''}<div class="uid">${esc(id)}</div></td><td>${tgLevel(v.xp)}</td><td>${Math.round(v.xp).toLocaleString()}</td><td>${v.ach ? Object.keys(v.ach).length : 0}</td><td>${(v.st && v.st.rounds) || 0}</td><td class="msg">${esc(TG_SETS[v.set] || '')}</td><td><button data-tgp="${esc(id)}">MANAGE</button></td></tr>`; }).join('') || '<tr><td class="msg" colspan="7">No golfer profiles yet. They appear after someone signs in to Tracer Golf and plays.</td></tr>';
-  document.querySelectorAll('[data-tgp]').forEach(b => b.onclick = () => { tgSel = b.dataset.tgp; tgPEdit(); });
+  const q = $('tgPSearch').value.trim().toLowerCase(), only = $('tgPOnly').checked;
+  const ids = [...new Set(Object.keys(P).concat(Object.keys(TGP)))].filter(id => { const n = String((TGP[id] && TGP[id].n) || (P[id] && P[id].name) || ''); return (!q || n.toLowerCase().includes(q) || id.toLowerCase().includes(q)) && (!only || TGP[id] || TGREC[id]); })
+    .sort((x, y) => (((TGP[y] || {}).xp || 0) - ((TGP[x] || {}).xp || 0)) || (((P[y] || {}).seen || 0) - ((P[x] || {}).seen || 0)));
+  $('tgPList').innerHTML = ids.slice(0, 300).map(id => { const v = TGP[id], n = (v && v.n) || pname(id), nr = Object.keys(TGREC[id] || {}).length; return `<tr data-g="${esc(id)}" class="${id === tgSel ? 'sel' : ''}"><td>${P[id] && isOn(P[id]) ? '<span class="dot" title="online now"></span>' : ''}<b>${esc(n)}</b>${banOn(BANS[id]) ? ' <span class="tag" style="background:var(--bad)">BANNED</span>' : ''}</td><td>${v ? tgLevel(v.xp) : '—'}</td><td>${v ? Math.round(v.xp).toLocaleString() : '—'}</td><td>${v && v.ach ? Object.keys(v.ach).length : '—'}</td><td>${(v && v.st && v.st.rounds) || '—'}</td><td class="msg">${v ? esc(TG_SETS[v.set] || '') : '<i>not played yet</i>'}</td><td>${nr || '—'}</td><td class="msg">${esc(tgGiftTxt(TGA[id]))}</td></tr>`; }).join('') || '<tr><td colspan="8" class="msg">No racers match.</td></tr>';
+  document.querySelectorAll('#tgPList tr[data-g]').forEach(r => r.onclick = () => { tgSel = r.dataset.g; tgPRender(); tgPCard(); $('tgPCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
-function tgPEdit() {
-  const id = tgSel, v = TGP[id] || {}, ad = TGA[id] || {}, box = $('tgPEdit'); if (!id) { box.classList.add('hidden'); return; }
-  box.classList.remove('hidden');
-  const n = v.n || pname(id), sets = Object.keys(TG_SETS).filter(k => k !== 'std');
-  box.innerHTML = `<b>${esc(n)}</b> <span class="msg">· level ${tgLevel(v.xp || 0)} · ${Math.round(v.xp || 0).toLocaleString()} XP</span>
-    <div class="row" style="margin-top:8px"><input id="tgPXp" type="number" placeholder="XP amount" style="width:130px"><button class="go" id="tgPGive">GIVE XP</button><button id="tgPSet">SET XP TO THIS</button></div>
-    <div class="row" style="margin-top:8px"><select id="tgPSetSel">${sets.map(k => `<option value="${k}">${esc(TG_SETS[k])}</option>`).join('')}</select><button class="go" id="tgPGrant">GRANT SET</button><button class="del" id="tgPLock">TAKE SET AWAY</button></div>
-    <div class="msg" style="margin-top:6px">Granted: ${Object.keys(ad.sets || {}).map(k => esc(TG_SETS[k] || k)).join(', ') || 'none'} · Taken away: ${Object.keys(ad.lock || {}).map(k => esc(TG_SETS[k] || k)).join(', ') || 'none'}</div>
-    <div class="row" style="margin-top:8px"><button id="tgPAll">${ad.all ? 'UNDO UNLOCK EVERYTHING' : 'UNLOCK EVERYTHING'}</button><button id="tgPClear">CLEAR GRANTS</button><button class="del" id="tgPReset">RESET ALL PROGRESS</button><button id="tgPClose">CLOSE</button></div>`;
-  const amt = () => Math.round(+$('tgPXp').value || 0), P = 'golfadm/' + id;
-  $('tgPGive').onclick = async () => { const x = amt(); if (!x) return say('Enter an XP amount.', false); await db(P + '/xp/' + Date.now().toString(36), 'PUT', x); log(`Golf: gave ${x} XP to ${n}`); say(`${x} XP sent to ${n}.`); tgProfiles().then(tgPEdit); };
-  $('tgPSet').onclick = async () => { const x = Math.max(0, amt()); if (!confirm(`Set ${n}'s XP to ${x}?`)) return; await db(P + '/xpSet', 'PUT', { id: Date.now().toString(36), v: x }); log(`Golf: set ${n}'s XP to ${x}`); say(`${n}'s XP will be ${x}.`); tgProfiles().then(tgPEdit); };
-  $('tgPGrant').onclick = async () => { const k = $('tgPSetSel').value; await db(P + '/sets/' + k, 'PUT', true); await db(P + '/lock/' + k, 'DELETE'); log(`Golf: granted ${TG_SETS[k]} to ${n}`); say(`${TG_SETS[k]} granted.`); tgProfiles().then(tgPEdit); };
-  $('tgPLock').onclick = async () => { const k = $('tgPSetSel').value; await db(P + '/lock/' + k, 'PUT', true); await db(P + '/sets/' + k, 'DELETE'); log(`Golf: took ${TG_SETS[k]} away from ${n}`); say(`${TG_SETS[k]} taken away.`); tgProfiles().then(tgPEdit); };
-  $('tgPAll').onclick = async () => { await db(P + '/all', ad.all ? 'DELETE' : 'PUT', ad.all ? undefined : true); log(`Golf: ${ad.all ? 'removed' : 'gave'} unlock-everything for ${n}`); say('Saved.'); tgProfiles().then(tgPEdit); };
-  $('tgPClear').onclick = async () => { await db(P + '/sets', 'DELETE'); await db(P + '/lock', 'DELETE'); await db(P + '/all', 'DELETE'); log(`Golf: cleared grants for ${n}`); say('Grants cleared.'); tgProfiles().then(tgPEdit); };
-  $('tgPReset').onclick = async () => { if (!confirm(`Reset ALL of ${n}'s golf progress (XP, achievements, stats)? This can't be undone.`)) return; await db(P + '/xp', 'DELETE'); await db(P + '/xpSet', 'DELETE'); await db(P + '/reset', 'PUT', Date.now()); await db('golf/' + id, 'DELETE'); log(`Golf: reset ${n}'s progress`); say(`${n}'s progress was reset.`); tgSel = null; tgProfiles().then(tgPEdit); };
-  $('tgPClose').onclick = () => { tgSel = null; tgPEdit(); };
+async function tgDo(fn, label) { try { await fn(); log('Golf: ' + label); say(label + '.'); } catch (e) { say("Couldn't save: " + e.message, false); } await tgProfiles(); }
+function tgPCard() {
+  const id = tgSel, card = $('tgPCard'); if (!id) { card.classList.add('hidden'); return; }
+  const v = TGP[id], ad = TGA[id] || {}, st = (v && v.st) || {}, n = (v && v.n) || pname(id), A = 'golfadm/' + id, recs = TGREC[id] || {};
+  const xp = v ? Math.round(v.xp) : 0, L = tgLevel(xp), pl = tgPl[id];
+  const setState = k => k === 'std' ? 'always' : ad.all ? 'given (unlock all)' : ad.sets && ad.sets[k] ? 'given' : ad.lock && ad.lock[k] ? 'taken away' : tgEarned(k, v) ? 'earned' : 'locked';
+  const has = k => { const s = setState(k); return s !== 'locked' && s !== 'taken away'; };
+  card.classList.remove('hidden');
+  card.innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">⛳ ${esc(n)}</h2><span class="uid">${esc(id)}</span></div>
+    ${v ? '' : '<div class="warnbar">No golf profile yet. Gifts are saved and apply as soon as they sign in to Tracer Golf.</div>'}
+    <div class="grid">
+      <div class="box"><b>PROFILE</b><div class="kv"><span>Level</span><span>${L} <small class="msg">(${xp.toLocaleString()} XP)</small></span><span>Rounds</span><span>${st.rounds || 0} · ${st.holes || 0} holes</span><span>Birdies / eagles / aces</span><span>${st.birdies || 0} / ${st.eagles || 0} / ${st.aces || 0}</span><span>Longest drive</span><span>${st.longDrive ? st.longDrive + ' yds' : '—'}</span><span>Longest putt</span><span>${st.longPutt ? st.longPutt + ' ft' : '—'}</span><span>Using</span><span>${esc(TG_SETS[v && v.set] || 'Starter Set')} · ${esc(((TG_TR.find(t => t[0] === (v && v.tr)) || TG_TR[0])[1]))} tracer</span><span>Last played</span><span>${v && v.t ? new Date(v.t).toLocaleString() : '—'}</span><span>Admin gifts</span><span>${esc(tgGiftTxt(ad))}</span></div>
+        <div class="row" style="margin-top:8px"><button data-gp="players">RENAME · BAN · PIN · MESSAGE →</button></div></div>
+      <div class="box"><b>🏆 COURSE RECORDS</b><p class="msg" style="margin:0 0 6px">Their times stay on the boards unless you delete one.</p><div class="kv">${TG_COURSES.map(c => { const r = recs[c]; return `<span>${esc(c)}</span><span>${r ? `${r.s} (${r.p > 0 ? '+' + r.p : r.p === 0 ? 'E' : r.p}) <small class="msg">${r.d ? new Date(r.d).toLocaleDateString() : ''}${r.c && TG_SETS[r.c] ? ' · ' + esc(TG_SETS[r.c]) : ''}</small> <button class="del" data-grec="${esc(c)}" style="padding:2px 8px">DELETE</button>` : '<span class="msg">—</span>'}</span>`; }).join('')}</div>
+        ${Object.keys(recs).length > 1 ? `<div class="row" style="margin-top:8px"><button class="del" data-grecall="1">DELETE ALL ${Object.keys(recs).length} OF THEIR RECORDS</button></div>` : ''}</div>
+      <div class="box"><b>⭐ XP &amp; LEVEL</b><div class="row">${[100, 500, 1000, 5000].map(x => `<button data-gxp="${x}">+${x.toLocaleString()}</button>`).join('')}</div>
+        <div class="row" style="margin-top:6px"><input type="number" id="gXpAmt" placeholder="XP" style="width:100px"><button class="go" data-gxpc="1">GIVE</button><button class="del" data-gxpt="1">TAKE AWAY</button></div>
+        <div class="row" style="margin-top:6px"><input type="number" id="gLvl" min="1" max="60" placeholder="level" style="width:100px"><button data-glvl="1">SET LEVEL</button><button data-glvl="60">MAX (60)</button></div></div>
+      <div class="box"><b>🏌️ CLUB SETS</b><p class="msg" style="margin:0 0 6px">Give or take any set. "Earned" means they unlocked it by playing.</p>${Object.keys(TG_SETS).map(k => `<div class="row" style="justify-content:space-between;margin:3px 0"><span>${esc(TG_SETS[k])} <small class="msg">${setState(k)}</small></span>${k === 'std' ? '' : `<span class="row">${has(k) ? `<button class="del" data-gset="${k}|take">TAKE</button>` : `<button data-gset="${k}|give">GIVE</button>`}${(ad.sets && ad.sets[k]) || (ad.lock && ad.lock[k]) ? `<button data-gset="${k}|clear" title="back to what they earned">UNDO</button>` : ''}</span>`}</div>`).join('')}</div>
+      <div class="box"><b>🌈 TRACERS</b>${TG_TR.map(([k, nm, lv]) => { const byLvl = L >= lv, g = !!(ad.tr && ad.tr[k]); return `<div class="row" style="justify-content:space-between;margin:3px 0"><span>${esc(nm)} <small class="msg">${byLvl ? 'earned (level ' + lv + ')' : g ? 'given' : 'level ' + lv}</small></span>${byLvl ? '' : g ? `<button class="del" data-gtr="${k}|0">TAKE</button>` : `<button data-gtr="${k}|1">GIVE</button>`}</div>`; }).join('')}</div>
+      <div class="box"><b>🎖 ACHIEVEMENTS</b><p class="msg" style="margin:0 0 6px">Given achievements don't add XP.</p>${TG_ACH.map(([k, nm]) => { const tk = !!(ad.achTake && ad.achTake[k] && v && v.ach && v.ach[k] && +v.ach[k] <= +ad.achTake[k]), got = !!(v && v.ach && v.ach[k]) && !tk, given = !!(ad.ach && ad.ach[k]); return `<div class="row" style="justify-content:space-between;margin:2px 0"><span>${esc(nm)} <small class="msg">${got ? '✓ has it' : given ? 'given · arrives next visit' : tk ? 'taken · applies next visit' : ''}</small></span>${got || given ? `<button class="del" data-gach="${k}|0">TAKE</button>` : `<button data-gach="${k}|1">GIVE</button>`}</div>`; }).join('')}</div>
+      <div class="box"><b>🎯 PUTT LINE</b><p class="msg" style="margin:0 0 6px">${pl ? 'On the chosen list.' : 'Not on the chosen list.'} Only works while the putt line setting is "Chosen players".</p><button data-gpl="${pl ? 0 : 1}">${pl ? 'REMOVE FROM LIST' : 'ADD TO LIST'}</button></div>
+      <div class="box"><b>🔓 UNLOCK EVERYTHING</b><div class="row"><button data-gall="1" class="${ad.all ? 'on' : ''}">GIVE ALL</button><button data-gall="0">TAKE BACK</button></div><p class="msg">Every club set and tracer for this golfer.</p></div>
+      <div class="box"><b>🧹 REMOVE ADMIN GIFTS</b><button data-gclear="1">REMOVE ALL ADMIN STUFF</button><p class="msg">Undoes given sets, tracers, achievements, unlock-all and taken-away sets. Keeps XP and what they earned.</p></div>
+      <div class="box danger"><b>☠ RESET GOLF PROGRESS</b><label class="row msg" style="margin:0 0 6px"><input type="checkbox" id="gResetRec"> also delete their course records</label><button class="del" data-greset="1">RESET</button><p class="msg">Wipes XP, achievements and stats. Records stay unless you tick the box.</p></div>
+    </div>`;
+  const q = k => card.querySelectorAll(`[data-${k}]`), amt = () => Math.round(+$('gXpAmt').value || 0), key = () => Date.now().toString(36);
+  q('gp').forEach(b => b.onclick = () => { sel = id; tab('players'); if (P[id]) { renderPlayers(); renderCard(); } });
+  q('grec').forEach(b => b.onclick = () => { const c = b.dataset.grec; if (!confirm(`Delete ${n}'s record on ${c}?`)) return; tgDo(() => db(`lb/${tgKey(c)}/${id}`, 'DELETE'), `deleted ${n}'s record on ${c}`); });
+  q('grecall').forEach(b => b.onclick = () => { if (!confirm(`Delete ALL of ${n}'s golf records?`)) return; tgDo(async () => { for (const c of Object.keys(recs)) await db(`lb/${tgKey(c)}/${id}`, 'DELETE'); }, `deleted all of ${n}'s golf records`); });
+  q('gxp').forEach(b => b.onclick = () => { const x = +b.dataset.gxp; tgDo(() => db(`${A}/xp/${key()}`, 'PUT', x), `gave ${x} XP to ${n}`); });
+  q('gxpc').forEach(b => b.onclick = () => { const x = amt(); if (!(x > 0)) return say('Type an XP amount.', false); tgDo(() => db(`${A}/xp/${key()}`, 'PUT', x), `gave ${x} XP to ${n}`); });
+  q('gxpt').forEach(b => b.onclick = () => { const x = amt(); if (!(x > 0)) return say('Type an XP amount.', false); tgDo(() => db(`${A}/xp/${key()}`, 'PUT', -x), `took ${x} XP from ${n}`); });
+  q('glvl').forEach(b => b.onclick = () => { const L2 = b.dataset.glvl === '1' ? Math.round(+$('gLvl').value) : 60; if (!(L2 >= 1 && L2 <= 60)) return say('Pick a level from 1 to 60.', false); tgDo(() => db(`${A}/xpSet`, 'PUT', { id: key(), v: tgXpAt(L2) }), `set ${n} to level ${L2}`); });
+  q('gset').forEach(b => b.onclick = () => { const [k, m] = b.dataset.gset.split('|'); tgDo(async () => { if (m === 'give') { await db(`${A}/sets/${k}`, 'PUT', true); await db(`${A}/lock/${k}`, 'DELETE'); } else if (m === 'take') { await db(`${A}/lock/${k}`, 'PUT', true); await db(`${A}/sets/${k}`, 'DELETE'); } else { await db(`${A}/sets/${k}`, 'DELETE'); await db(`${A}/lock/${k}`, 'DELETE'); } }, `${m === 'give' ? 'gave' : m === 'take' ? 'took away' : 'reset'} ${TG_SETS[k]} ${m === 'give' ? 'to' : 'for'} ${n}`); });
+  q('gtr').forEach(b => b.onclick = () => { const [k, on] = b.dataset.gtr.split('|'); tgDo(() => on === '1' ? db(`${A}/tr/${k}`, 'PUT', true) : db(`${A}/tr/${k}`, 'DELETE'), `${on === '1' ? 'gave' : 'took'} the ${k} tracer ${on === '1' ? 'to' : 'from'} ${n}`); });
+  q('gach').forEach(b => b.onclick = () => { const [k, on] = b.dataset.gach.split('|'), nm = (TG_ACH.find(a => a[0] === k) || [])[1]; tgDo(async () => { if (on === '1') { await db(`${A}/achTake/${k}`, 'DELETE'); await db(`${A}/ach/${k}`, 'PUT', Date.now()); } else { await db(`${A}/ach/${k}`, 'DELETE'); await db(`${A}/achTake/${k}`, 'PUT', Date.now()); } }, `${on === '1' ? 'gave' : 'took'} "${nm}" ${on === '1' ? 'to' : 'from'} ${n}`); });
+  q('gpl').forEach(b => b.onclick = () => { const on = b.dataset.gpl === '1'; if (on) tgPl[id] = n; else delete tgPl[id]; tgDo(() => db('cfg/golf/pl', 'PUT', Object.keys(tgPl).length ? tgPl : null), `${on ? 'added' : 'removed'} ${n} ${on ? 'to' : 'from'} the putt line list`).then(tgRenderPl); });
+  q('gall').forEach(b => b.onclick = () => { const on = b.dataset.gall === '1'; tgDo(() => on ? db(`${A}/all`, 'PUT', true) : db(`${A}/all`, 'DELETE'), `${on ? 'unlocked everything for' : 'took back unlock-all from'} ${n}`); });
+  q('gclear').forEach(b => b.onclick = () => { if (!confirm(`Remove all admin golf gifts from ${n}?`)) return; tgDo(async () => { for (const k of ['sets', 'lock', 'tr', 'all', 'ach']) await db(`${A}/${k}`, 'DELETE'); const t = Date.now(); for (const k of Object.keys(ad.ach || {})) if (!(v && v.ach && v.ach[k] && v.ach[k] < (+ad.ach[k] || 0))) await db(`${A}/achTake/${k}`, 'PUT', t); }, `removed admin golf gifts from ${n}`); });
+  q('greset').forEach(b => b.onclick = () => { const alsoRec = $('gResetRec').checked; if (prompt(`Reset ${n}'s golf progress${alsoRec ? ' AND delete their records' : ''}? Type RESET to confirm.`) !== 'RESET') return; tgDo(async () => { await db(`${A}/xp`, 'DELETE'); await db(`${A}/xpSet`, 'DELETE'); await db(`${A}/ach`, 'DELETE'); await db(`${A}/achTake`, 'DELETE'); await db(`${A}/reset`, 'PUT', Date.now()); await db('golf/' + id, 'DELETE'); if (alsoRec) for (const c of Object.keys(recs)) await db(`lb/${tgKey(c)}/${id}`, 'DELETE'); }, `reset ${n}'s golf progress${alsoRec ? ' and records' : ' (kept records)'}`); });
 }
-$('tgPSearch').oninput = tgPRender; $('tgPReload').onclick = tgProfiles;
+function tgBulk() {
+  const ids = Object.keys(TGP), c = $('tgBulkCard');
+  c.innerHTML = `<p class="msg" style="margin-top:0">Applies to all ${ids.length} golfers with a golf profile. For a temporary boost, use the XP event or Free-for-all settings above instead.</p>
+    <div class="grid"><div class="box"><b>⭐ GIVE XP TO EVERYONE</b><div class="row"><input type="number" id="gbXp" placeholder="XP" style="width:100px"><button class="go" data-gb="xp">GIVE</button></div></div>
+    <div class="box"><b>🏌️ GIVE A SET TO EVERYONE</b><div class="row"><select id="gbSet">${Object.keys(TG_SETS).filter(k => k !== 'std').map(k => `<option value="${k}">${esc(TG_SETS[k])}</option>`).join('')}</select><button data-gb="set">GIVE</button></div></div>
+    <div class="box danger"><b>☠ RESET EVERY GOLFER</b><label class="row msg" style="margin:0 0 6px"><input type="checkbox" id="gbRec"> also delete all golf records</label><button class="del" data-gb="reset">RESET ALL</button></div></div>`;
+  c.querySelectorAll('[data-gb]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.gb, t = Date.now().toString(36);
+    if (k === 'xp') { const x = Math.round(+$('gbXp').value || 0); if (!(x > 0)) return say('Type an XP amount.', false); if (!confirm(`Give ${x} XP to all ${ids.length} golfers?`)) return; await tgDo(async () => { for (const id of ids) await db(`golfadm/${id}/xp/${t}`, 'PUT', x); }, `gave ${x} XP to every golfer (${ids.length})`); }
+    if (k === 'set') { const s2 = $('gbSet').value; if (!confirm(`Give ${TG_SETS[s2]} to all ${ids.length} golfers?`)) return; await tgDo(async () => { for (const id of ids) { await db(`golfadm/${id}/sets/${s2}`, 'PUT', true); await db(`golfadm/${id}/lock/${s2}`, 'DELETE'); } }, `gave ${TG_SETS[s2]} to every golfer (${ids.length})`); }
+    if (k === 'reset') { const rec = $('gbRec').checked; if (prompt(`Reset EVERY golfer's progress${rec ? ' AND delete all golf records' : ''}? Type RESET ALL to confirm.`) !== 'RESET ALL') return; await tgDo(async () => { const now = Date.now(); for (const id of ids) { for (const p2 of ['xp', 'xpSet', 'ach', 'achTake']) await db(`golfadm/${id}/${p2}`, 'DELETE'); await db(`golfadm/${id}/reset`, 'PUT', now); await db('golf/' + id, 'DELETE'); } if (rec) for (const c2 of TG_COURSES) await db('lb/' + tgKey(c2), 'DELETE'); }, `reset every golfer${rec ? ' and all golf records' : ' (kept records)'}`); }
+  });
+}
+$('tgArm').onchange = () => $('tgBulkCard').classList.toggle('locked', !$('tgArm').checked);
+$('tgBulk').ontoggle = () => { if (!$('tgBulk').open) { $('tgArm').checked = false; $('tgBulkCard').classList.add('locked'); } };
+$('tgPSearch').oninput = tgPRender; $('tgPOnly').onchange = tgPRender; $('tgPReload').onclick = tgProfiles;
 $('tgBoard').onchange = tgBoardLoad; $('tgReload').onclick = golfLoad;
 $('tgClear').onclick = async () => { const k = $('tgBoard').value; if (!k || !confirm(`Delete EVERY record on ${tgName(k)}?`)) return; await db('lb/' + k, 'DELETE'); log('Golf: cleared the ' + tgName(k) + ' board'); say('Board cleared.'); golfLoad(); };
 $('tgSave').onclick = async () => { const g = { putt: tgPuttMode, pl: Object.keys(tgPl).length ? tgPl : null, msg: $('tgMsg').value.trim(), pause: $('tgPause').checked, xpMul: tgXpMul > 1 ? tgXpMul : null, unlockAll: $('tgUnlockAll').checked || null, feat: $('tgFeat').value || null }; await db('cfg/golf', 'PUT', g); if (typeof CFG === 'object' && CFG) CFG.golf = g; log(`Golf settings: XP ×${tgXpMul}, free sets ${g.unlockAll ? 'ON' : 'off'}, featured ${g.feat || 'auto'}, putt line ${g.putt}${g.putt === 'chosen' ? ' (' + Object.values(tgPl).join(', ') + ')' : ''}, pause records ${g.pause ? 'ON' : 'off'}, message "${g.msg}"`); say('Golf settings saved.'); golfLoad(); };
