@@ -595,8 +595,9 @@ const TG_TR = [['classic', 'Classic flame', 1], ['ice', 'Ice', 4], ['lime', 'Lim
 const tgXpAt = L => { let x = 0; for (let k = 1; k < L; k++) x += 100 + 40 * (k - 1); return x; };
 // what a golfer has earned by playing (mirrors the game's rules)
 function tgEarned(k, v) {
-  const st = (v && v.st) || {}, L = tgLevel((v && v.xp) || 0), done = st.done || {}, bestR = Math.min(99, ...Object.values(st.bestR || {}));
-  return { std: true, range: (st.rounds || 0) >= 1, spin: (st.birdies || 0) >= 10, bomb: L >= 5, tour: TG_NINE.filter(n => done[n]).length >= 5, redwood: bestR <= 0, glacier: !!(done['Thornwick Highlands'] && done['Summit Ridge']), gold: L >= 20 }[k];
+  const st = (v && v.st) || {}, L = tgLevel((v && v.xp) || 0), done = st.done || {}, bR = st.bestR || {}, ach = Object.keys((v && v.ach) || {}).length;
+  const best = Math.min(99, ...TG_NINE.map(n => bR[n] != null ? bR[n] : 99)), hardPar = ['Thornwick Highlands', 'Summit Ridge'].every(n => bR[n] != null && bR[n] <= 0), allUnder = TG_NINE.every(n => bR[n] != null && bR[n] < 0);
+  return { std: true, range: (st.rounds || 0) >= 1, spin: (st.birdies || 0) >= 10, bomb: L >= 5, tour: L >= 10 && TG_NINE.filter(n => done[n]).length >= 5, redwood: L >= 18 && (st.birdies || 0) >= 25 && best <= -2, glacier: L >= 28 && (st.eagles || 0) >= 3 && hardPar, gold: L >= 40 && allUnder && ach >= 18 }[k];
 }
 let TGREC = {};
 async function tgProfiles() {
